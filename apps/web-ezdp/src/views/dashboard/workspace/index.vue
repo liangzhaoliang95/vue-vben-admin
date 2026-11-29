@@ -123,18 +123,21 @@ interface WeatherInfo {
 
 const weather = ref<WeatherInfo | null>(null);
 
-// WMO 天气代码映射到中文描述和 emoji
+// WMO 天气代码映射到中文描述和 emoji（和风天气 icon 代码）
 function getWeatherDesc(code: number): { desc: string; emoji: string } {
-  if (code === 0) return { desc: '晴天', emoji: '☀️' };
-  if (code <= 2) return { desc: '多云', emoji: '⛅' };
-  if (code === 3) return { desc: '阴天', emoji: '☁️' };
-  if (code <= 49) return { desc: '有雾', emoji: '🌫️' };
-  if (code <= 59) return { desc: '毛毛雨', emoji: '🌦️' };
-  if (code <= 69) return { desc: '小雨', emoji: '🌧️' };
-  if (code <= 79) return { desc: '雪', emoji: '❄️' };
-  if (code <= 82) return { desc: '阵雨', emoji: '🌧️' };
-  if (code <= 86) return { desc: '阵雪', emoji: '🌨️' };
-  if (code <= 99) return { desc: '雷雨', emoji: '⛈️' };
+  if (code === 100) return { desc: '晴', emoji: '☀️' };
+  if (code === 101) return { desc: '多云', emoji: '⛅' };
+  if (code === 102 || code === 103) return { desc: '少云', emoji: '🌤️' };
+  if (code === 104) return { desc: '阴', emoji: '☁️' };
+  if (code >= 150 && code <= 153) return { desc: '晴（夜）', emoji: '🌙' };
+  if (code >= 300 && code <= 304) return { desc: '雷阵雨', emoji: '⛈️' };
+  if (code >= 305 && code <= 313) return { desc: '雨', emoji: '🌧️' };
+  if (code >= 314 && code <= 318) return { desc: '大雨', emoji: '🌧️' };
+  if (code >= 400 && code <= 407) return { desc: '雪', emoji: '❄️' };
+  if (code >= 408 && code <= 413) return { desc: '雨夹雪', emoji: '🌨️' };
+  if (code >= 500 && code <= 502) return { desc: '雾', emoji: '🌫️' };
+  if (code >= 503 && code <= 509) return { desc: '霾', emoji: '😶‍🌫️' };
+  if (code >= 900) return { desc: '热', emoji: '🌡️' };
   return { desc: '未知', emoji: '🌡️' };
 }
 
@@ -169,37 +172,27 @@ async function fetchHitokoto() {
 
 async function fetchWeather() {
   try {
-    // 通过 ip-api 获取当前位置（无需 key，国内可访问）
-    const ipRes = await fetch(
-      'https://ip-api.com/json/?lang=zh-CN&fields=status,city,regionName,lat,lon',
-      { cache: 'no-cache' },
-    );
-    const ipData = await ipRes.json();
-    if (ipData.status !== 'success') return;
+    // 先通过 HTTPS 接口获取用户公网 IP
+    const ipifyRes = await fetch('https://api.ipify.org?format=json', { cache: 'no-cache' });
+    const { ip } = await ipifyRes.json();
 
-    const { lat, lon, city, regionName } = ipData;
-
-    // 通过 Open-Meteo 获取天气（无需 key，完全免费）
-    const weatherRes = await fetch(
-      `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1`,
-      { cache: 'no-cache' },
-    );
-    const weatherData = await weatherRes.json();
-    const current = weatherData.current;
-    const daily = weatherData.daily;
-    if (!current) return;
+    // 通过后端代理获取位置 + 天气
+    const res = await fetch(`/server/ezdp/nc/ipLocation?ip=${ip}`, { cache: 'no-cache' });
+    const json = await res.json();
+    const d = json.data;
+    if (!d || d.status !== 'success') return;
 
     weather.value = {
-      desc: getWeatherDesc(current.weather_code).desc,
-      weatherCode: current.weather_code,
-      temp: Math.round(current.temperature_2m).toString(),
-      feelsLike: Math.round(current.apparent_temperature).toString(),
-      humidity: current.relative_humidity_2m.toString(),
-      windSpeed: Math.round(current.wind_speed_10m).toString(),
-      city: city ?? '',
-      region: regionName ?? '',
-      minTemp: Math.round(daily?.temperature_2m_min?.[0] ?? 0).toString(),
-      maxTemp: Math.round(daily?.temperature_2m_max?.[0] ?? 0).toString(),
+      desc: d.weatherText || getWeatherDesc(d.weatherCode).desc,
+      weatherCode: d.weatherCode,
+      temp: d.temp ?? '',
+      feelsLike: d.feelsLike ?? '',
+      humidity: d.humidity ?? '',
+      windSpeed: d.windSpeed ?? '',
+      city: d.city ?? '',
+      region: d.regionName ?? '',
+      minTemp: d.minTemp ?? '',
+      maxTemp: d.maxTemp ?? '',
     };
   } catch {
     weather.value = null;
