@@ -8,8 +8,8 @@ import { WorkbenchHeader } from '@vben/common-ui';
 import { preferences } from '@vben/preferences';
 import { useAccessStore, useBusinessStore, useUserStore } from '@vben/stores';
 
-import { Card, message, Select, Spin } from 'ant-design-vue';
-import { ArrowRight, Bell, Package, Rocket } from 'lucide-vue-next';
+import { Card, message, Select, Skeleton, Spin } from 'ant-design-vue';
+import { ArrowRight, Bell, GitBranch, Package, Rocket, Tag } from 'lucide-vue-next';
 import { Solar } from 'lunar-javascript';
 
 import { setUserDefaultBusinessLine } from '#/api/system/user';
@@ -107,7 +107,7 @@ interface WeatherInfo {
   feelsLike: string;
   humidity: string;
   windSpeed: string;
-  iconUrl: string;
+  weatherCode: number;
   city: string;
   region: string;
   minTemp: string;
@@ -115,6 +115,21 @@ interface WeatherInfo {
 }
 
 const weather = ref<WeatherInfo | null>(null);
+
+// WMO 天气代码映射到中文描述和 emoji
+function getWeatherDesc(code: number): { desc: string; emoji: string } {
+  if (code === 0) return { desc: '晴天', emoji: '☀️' };
+  if (code <= 2) return { desc: '多云', emoji: '⛅' };
+  if (code === 3) return { desc: '阴天', emoji: '☁️' };
+  if (code <= 49) return { desc: '有雾', emoji: '🌫️' };
+  if (code <= 59) return { desc: '毛毛雨', emoji: '🌦️' };
+  if (code <= 69) return { desc: '小雨', emoji: '🌧️' };
+  if (code <= 79) return { desc: '雪', emoji: '❄️' };
+  if (code <= 82) return { desc: '阵雨', emoji: '🌧️' };
+  if (code <= 86) return { desc: '阵雪', emoji: '🌨️' };
+  if (code <= 99) return { desc: '雷雨', emoji: '⛈️' };
+  return { desc: '未知', emoji: '🌡️' };
+}
 
 function getGreeting(): string {
   const hour = new Date().getHours();
@@ -129,37 +144,50 @@ function getGreeting(): string {
 const greeting = computed(() => getGreeting());
 
 const hitokoto = ref('');
+const hitokotoLoaded = ref(false);
 
 async function fetchHitokoto() {
   try {
-    const res = await fetch('https://v1.hitokoto.cn/?c=b&c=d&c=h', { cache: 'no-cache' });
+    const res = await fetch('https://v1.jinrishici.com/shuqing/aiqing', { cache: 'no-cache' });
     const data = await res.json();
-    hitokoto.value = data.hitokoto ?? '';
+    hitokoto.value = data.content ?? '';
   } catch {
     hitokoto.value = '';
+  } finally {
+    hitokotoLoaded.value = true;
   }
 }
 
 async function fetchWeather() {
   try {
-    const res = await fetch('https://wttr.in/?format=j1', { cache: 'no-cache' });
-    const data = await res.json();
-    const current = data.current_condition?.[0];
-    const area = data.nearest_area?.[0];
+    // 通过 ip-api 获取当前位置（无需 key，国内可访问）
+    const ipRes = await fetch('http://ip-api.com/json/?lang=zh-CN&fields=status,city,regionName,lat,lon', { cache: 'no-cache' });
+    const ipData = await ipRes.json();
+    if (ipData.status !== 'success') return;
+
+    const { lat, lon, city, regionName } = ipData;
+
+    // 通过 Open-Meteo 获取天气（无需 key，完全免费）
+    const weatherRes = await fetch(
+      `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1`,
+      { cache: 'no-cache' },
+    );
+    const weatherData = await weatherRes.json();
+    const current = weatherData.current;
+    const daily = weatherData.daily;
     if (!current) return;
 
-    const todayWeather = data.weather?.[0];
     weather.value = {
-      desc: current.weatherDesc?.[0]?.value ?? '',
-      temp: current.temp_C ?? '',
-      feelsLike: current.FeelsLikeC ?? '',
-      humidity: current.humidity ?? '',
-      windSpeed: current.windspeedKmph ?? '',
-      iconUrl: current.weatherIconUrl?.[0]?.value ?? '',
-      city: area?.areaName?.[0]?.value ?? '',
-      region: area?.region?.[0]?.value ?? area?.country?.[0]?.value ?? '',
-      minTemp: todayWeather?.mintempC ?? '',
-      maxTemp: todayWeather?.maxtempC ?? '',
+      desc: getWeatherDesc(current.weather_code).desc,
+      weatherCode: current.weather_code,
+      temp: Math.round(current.temperature_2m).toString(),
+      feelsLike: Math.round(current.apparent_temperature).toString(),
+      humidity: current.relative_humidity_2m.toString(),
+      windSpeed: Math.round(current.wind_speed_10m).toString(),
+      city: city ?? '',
+      region: regionName ?? '',
+      minTemp: Math.round(daily?.temperature_2m_min?.[0] ?? 0).toString(),
+      maxTemp: Math.round(daily?.temperature_2m_max?.[0] ?? 0).toString(),
     };
   } catch {
     weather.value = null;
@@ -199,6 +227,16 @@ const hasDeployPermission = computed(
     !!accessStore.getMenuByPath('/package-deploy-management/project-deploy'),
 );
 
+const hasBranchPermission = computed(
+  () =>
+    !!accessStore.getMenuByPath('/package-deploy-management/branch-management'),
+);
+
+const hasReleasePermission = computed(
+  () =>
+    !!accessStore.getMenuByPath('/project-management/project-release'),
+);
+
 const quickEntryItems = computed(() => {
   const items: WorkbenchProjectItem[] = [];
   if (hasPackagePermission.value) {
@@ -223,6 +261,28 @@ const quickEntryItems = computed(() => {
       url: '/package-deploy-management/project-deploy',
     });
   }
+  if (hasBranchPermission.value) {
+    items.push({
+      color: '#722ed1',
+      content: '管理项目代码分支',
+      date: '',
+      group: '打包发布',
+      icon: 'lucide:git-branch',
+      title: '分支管理',
+      url: '/package-deploy-management/branch-management',
+    });
+  }
+  if (hasReleasePermission.value) {
+    items.push({
+      color: '#fa8c16',
+      content: '管理项目版本发布记录',
+      date: '',
+      group: '项目管理',
+      icon: 'lucide:tag',
+      title: '项目 Release',
+      url: '/project-management/project-release',
+    });
+  }
   return items;
 });
 
@@ -239,16 +299,13 @@ function navTo(nav: WorkbenchProjectItem) {
       :avatar="userStore.userInfo?.avatar || preferences.app.defaultAvatar"
     >
       <template #title>
-        {{ greeting }}, {{ userStore.userInfo?.realName }}，{{ hitokoto || '开始您一天的工作吧！' }}
+        {{ greeting }}, {{ userStore.userInfo?.realName }}。<Skeleton v-if="!hitokotoLoaded" active size="small" class="inline-block w-64" />
+        <span v-else-if="hitokoto" class="text-primary/80 italic">{{ hitokoto }}</span>
+        <span v-else>开始您一天的工作吧！</span>
       </template>
       <template #description>
         <div v-if="weather" class="flex items-center gap-3">
-          <img
-            v-if="weather.iconUrl"
-            :src="weather.iconUrl"
-            class="h-8 w-8"
-            alt="weather icon"
-          />
+          <span class="text-2xl leading-none">{{ getWeatherDesc(weather.weatherCode).emoji }}</span>
           <div class="flex flex-col">
             <span class="text-sm">
               {{ weather.city }}{{ weather.region ? `，${weather.region}` : '' }}
@@ -258,7 +315,13 @@ function navTo(nav: WorkbenchProjectItem) {
             </span>
           </div>
         </div>
-        <span v-else class="text-foreground/50 text-sm">加载天气中...</span>
+        <div v-else class="flex items-center gap-3">
+          <Skeleton.Avatar active size="large" shape="square" />
+          <div class="flex flex-col gap-1">
+            <Skeleton.Input active size="small" style="width: 120px" />
+            <Skeleton.Input active size="small" style="width: 240px" />
+          </div>
+        </div>
       </template>
       <template #extra>
         <div class="flex flex-col justify-center text-right">
@@ -365,6 +428,14 @@ function navTo(nav: WorkbenchProjectItem) {
                   />
                   <Rocket
                     v-else-if="item.icon === 'lucide:rocket'"
+                    class="h-5 w-5 text-white"
+                  />
+                  <GitBranch
+                    v-else-if="item.icon === 'lucide:git-branch'"
+                    class="h-5 w-5 text-white"
+                  />
+                  <Tag
+                    v-else-if="item.icon === 'lucide:tag'"
                     class="h-5 w-5 text-white"
                   />
                 </div>
