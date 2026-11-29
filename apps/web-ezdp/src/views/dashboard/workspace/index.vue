@@ -173,11 +173,15 @@ async function fetchHitokoto() {
 async function fetchWeather() {
   try {
     // 先通过 HTTPS 接口获取用户公网 IP
-    const ipifyRes = await fetch('https://api.ipify.org?format=json', { cache: 'no-cache' });
+    const ipifyRes = await fetch('https://api.ipify.org?format=json', {
+      cache: 'no-cache',
+    });
     const { ip } = await ipifyRes.json();
 
     // 通过后端代理获取位置 + 天气
-    const res = await fetch(`/server/ezdp/nc/ipLocation?ip=${ip}`, { cache: 'no-cache' });
+    const res = await fetch(`/server/ezdp/nc/ipLocation?ip=${ip}`, {
+      cache: 'no-cache',
+    });
     const json = await res.json();
     const d = json.data;
     if (!d || d.status !== 'success') return;
