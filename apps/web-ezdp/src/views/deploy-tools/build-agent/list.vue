@@ -66,7 +66,7 @@ function openDocs() {
 async function fetchLatestAgentVersion() {
   try {
     const resp = await fetch(
-      'https://oss.geekz.cn:81/devops/ezdp/agent/buildAgent/version.json',
+      `https://oss.geekz.cn:81/devops/ezdp/agent/buildAgent/version.json?_t=${Date.now()}`,
     );
     const data = await resp.json();
     latestVersion.value = data.version || '';
