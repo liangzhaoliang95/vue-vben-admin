@@ -9,7 +9,14 @@ import { preferences } from '@vben/preferences';
 import { useAccessStore, useBusinessStore, useUserStore } from '@vben/stores';
 
 import { Card, message, Select, Skeleton, Spin } from 'ant-design-vue';
-import { ArrowRight, Bell, GitBranch, Package, Rocket, Tag } from 'lucide-vue-next';
+import {
+  ArrowRight,
+  Bell,
+  GitBranch,
+  Package,
+  Rocket,
+  Tag,
+} from 'lucide-vue-next';
 import { Solar } from 'lunar-javascript';
 
 import { setUserDefaultBusinessLine } from '#/api/system/user';
@@ -148,7 +155,9 @@ const hitokotoLoaded = ref(false);
 
 async function fetchHitokoto() {
   try {
-    const res = await fetch('https://v1.jinrishici.com/shuqing/aiqing', { cache: 'no-cache' });
+    const res = await fetch('https://v1.jinrishici.com/shuqing/aiqing', {
+      cache: 'no-cache',
+    });
     const data = await res.json();
     hitokoto.value = data.content ?? '';
   } catch {
@@ -161,7 +170,10 @@ async function fetchHitokoto() {
 async function fetchWeather() {
   try {
     // 通过 ip-api 获取当前位置（无需 key，国内可访问）
-    const ipRes = await fetch('http://ip-api.com/json/?lang=zh-CN&fields=status,city,regionName,lat,lon', { cache: 'no-cache' });
+    const ipRes = await fetch(
+      'https://ip-api.com/json/?lang=zh-CN&fields=status,city,regionName,lat,lon',
+      { cache: 'no-cache' },
+    );
     const ipData = await ipRes.json();
     if (ipData.status !== 'success') return;
 
@@ -214,8 +226,12 @@ const lunarDate = computed(() => ({
   month: `${lunar.getMonthInChinese()}月`,
   day: lunar.getDayInChinese(),
 }));
-const luckyList = computed(() => lunar.getDayYi().slice(0, 2).join('、') || '诸事不宜');
-const unluckyList = computed(() => lunar.getDayJi().slice(0, 2).join('、') || '百无禁忌');
+const luckyList = computed(
+  () => lunar.getDayYi().slice(0, 2).join('、') || '诸事不宜',
+);
+const unluckyList = computed(
+  () => lunar.getDayJi().slice(0, 2).join('、') || '百无禁忌',
+);
 
 const hasPackagePermission = computed(
   () =>
@@ -233,8 +249,7 @@ const hasBranchPermission = computed(
 );
 
 const hasReleasePermission = computed(
-  () =>
-    !!accessStore.getMenuByPath('/project-management/project-release'),
+  () => !!accessStore.getMenuByPath('/project-management/project-release'),
 );
 
 const quickEntryItems = computed(() => {
@@ -299,19 +314,32 @@ function navTo(nav: WorkbenchProjectItem) {
       :avatar="userStore.userInfo?.avatar || preferences.app.defaultAvatar"
     >
       <template #title>
-        {{ greeting }}, {{ userStore.userInfo?.realName }}。<Skeleton v-if="!hitokotoLoaded" active size="small" class="inline-block w-64" />
-        <span v-else-if="hitokoto" class="text-primary/80 italic">{{ hitokoto }}</span>
+        {{ greeting }}, {{ userStore.userInfo?.realName }}。<Skeleton
+          v-if="!hitokotoLoaded"
+          active
+          size="small"
+          class="inline-block w-64"
+        />
+        <span v-else-if="hitokoto" class="text-primary/80 italic">{{
+          hitokoto
+        }}</span>
         <span v-else>开始您一天的工作吧！</span>
       </template>
       <template #description>
         <div v-if="weather" class="flex items-center gap-3">
-          <span class="text-2xl leading-none">{{ getWeatherDesc(weather.weatherCode).emoji }}</span>
+          <span class="text-2xl leading-none">{{
+            getWeatherDesc(weather.weatherCode).emoji
+          }}</span>
           <div class="flex flex-col">
             <span class="text-sm">
-              {{ weather.city }}{{ weather.region ? `，${weather.region}` : '' }}
+              {{ weather.city
+              }}{{ weather.region ? `，${weather.region}` : '' }}
             </span>
             <span class="text-foreground/70 text-xs">
-              {{ weather.desc }} {{ weather.temp }}℃ · {{ weather.minTemp }}~{{ weather.maxTemp }}℃ · 湿度 {{ weather.humidity }}% · 风速 {{ weather.windSpeed }} km/h
+              {{ weather.desc }} {{ weather.temp }}℃ · {{ weather.minTemp }}~{{
+                weather.maxTemp
+              }}℃ · 湿度 {{ weather.humidity }}% · 风速
+              {{ weather.windSpeed }} km/h
             </span>
           </div>
         </div>
@@ -357,7 +385,10 @@ function navTo(nav: WorkbenchProjectItem) {
         </template>
 
         <Spin :spinning="announcementsLoading">
-          <div v-if="announcements.length > 0" class="grid grid-cols-1 gap-2 md:grid-cols-2">
+          <div
+            v-if="announcements.length > 0"
+            class="grid grid-cols-1 gap-2 md:grid-cols-2"
+          >
             <div
               v-for="(item, index) in announcements"
               :key="item.id"
@@ -365,21 +396,27 @@ function navTo(nav: WorkbenchProjectItem) {
                 'group rounded-lg border border-gray-200 bg-gray-50 p-4 transition-all dark:border-gray-700 dark:bg-gray-800/50',
                 item.linkUrl
                   ? 'cursor-pointer hover:border-blue-400 hover:bg-white hover:shadow-md dark:hover:border-blue-500 dark:hover:bg-gray-800'
-                  : ''
+                  : '',
               ]"
               @click="handleAnnouncementClick(item)"
             >
               <div class="flex items-start gap-3">
                 <!-- 序号徽标 -->
-                <div class="flex-shrink-0 flex h-6 w-6 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-blue-600 dark:bg-blue-900/50 dark:text-blue-400">
+                <div
+                  class="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-blue-600 dark:bg-blue-900/50 dark:text-blue-400"
+                >
                   {{ index + 1 }}
                 </div>
 
-                <div class="flex-1 min-w-0">
-                  <h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100 truncate leading-6">
+                <div class="min-w-0 flex-1">
+                  <h3
+                    class="truncate text-sm font-semibold leading-6 text-gray-900 dark:text-gray-100"
+                  >
                     {{ item.title }}
                   </h3>
-                  <p class="mt-1 text-xs text-gray-500 dark:text-gray-400 line-clamp-2 leading-relaxed">
+                  <p
+                    class="mt-1 line-clamp-2 text-xs leading-relaxed text-gray-500 dark:text-gray-400"
+                  >
                     {{ item.content }}
                   </p>
                 </div>
@@ -387,7 +424,7 @@ function navTo(nav: WorkbenchProjectItem) {
                 <!-- 右侧箭头图标 -->
                 <div
                   v-if="item.linkUrl"
-                  class="flex-shrink-0 self-center text-gray-300 group-hover:text-blue-500 transition-colors dark:text-gray-600"
+                  class="flex-shrink-0 self-center text-gray-300 transition-colors group-hover:text-blue-500 dark:text-gray-600"
                 >
                   <ArrowRight class="h-4 w-4" />
                 </div>
@@ -399,7 +436,7 @@ function navTo(nav: WorkbenchProjectItem) {
             v-else
             class="flex flex-col items-center justify-center rounded-lg bg-gray-50 py-12 dark:bg-gray-800/50"
           >
-            <Bell class="h-12 w-12 text-gray-300 dark:text-gray-600 mb-3" />
+            <Bell class="mb-3 h-12 w-12 text-gray-300 dark:text-gray-600" />
             <p class="text-sm text-gray-500 dark:text-gray-400">暂无公告</p>
           </div>
         </Spin>
