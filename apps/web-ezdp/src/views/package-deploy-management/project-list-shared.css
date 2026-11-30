@@ -270,14 +270,14 @@
 }
 
 .project-type-tag {
-  justify-self: start;
+  justify-self: end;
   font-weight: 500;
   white-space: nowrap;
 }
 
 .version-tag {
   display: inline-block;
-  justify-self: start;
+  justify-self: end;
   min-width: 0;
   max-width: 100%;
   padding: 3px 8px;
@@ -289,7 +289,7 @@
 }
 
 .status-tag {
-  justify-self: start;
+  justify-self: end;
   font-weight: 500;
   white-space: nowrap;
 }

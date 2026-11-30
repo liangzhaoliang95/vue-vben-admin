@@ -7,13 +7,9 @@ import { Page } from '@vben/common-ui';
 import { useBusinessStore } from '@vben/stores';
 
 import {
-  Badge,
   Button,
   Card,
   Checkbox,
-  Collapse,
-  CollapsePanel,
-  Empty,
   message,
   Modal,
   Select,
@@ -21,7 +17,8 @@ import {
   Tag,
   Tooltip,
 } from 'ant-design-vue';
-import { FolderOpen, Monitor, Package, ServerCrash } from 'lucide-vue-next';
+
+import VersionCollapseList from '../VersionCollapseList.vue';
 
 import { getBranchManagementList } from '#/api/package-deploy-management/branch-management';
 import {
@@ -99,21 +96,6 @@ const webviewVersionOptions = [
 // 排序模式：version=版本内项目按类型排序，name=版本内项目按名称升序（版本列表本身始终按版本号降序）
 const sortMode = ref<'name' | 'version'>('version');
 const showImageName = ref(false);
-
-// 版本列表始终按语义化版本号降序，排序模式只影响版本内的项目顺序
-const sortedVersionList = computed(() => {
-  return [...versionList.value].sort((a, b) => {
-    const parts1 = (a.version || '').split('.').map(Number);
-    const parts2 = (b.version || '').split('.').map(Number);
-    const len = Math.max(parts1.length, parts2.length);
-    for (let i = 0; i < len; i++) {
-      const n1 = parts1[i] ?? 0;
-      const n2 = parts2[i] ?? 0;
-      if (n1 !== n2) return n2 - n1;
-    }
-    return 0;
-  });
-});
 
 // 组件是否已激活的标记
 const isComponentActive = ref(true);
@@ -736,7 +718,7 @@ async function handlePreBuildCheck() {
   }
 }
 
-// 格式化时间
+// 格式化时间（copyVersionAs* 函数使用）
 function formatTime(timestamp: number) {
   if (!timestamp) return '-';
   const date = new Date(timestamp);
@@ -749,7 +731,7 @@ function formatTime(timestamp: number) {
   });
 }
 
-// 获取项目类型名称
+// 获取项目类型名称（copyVersionAs* 函数使用）
 function getProjectTypeName(type: string) {
   const keyMap: Record<string, string> = {
     backend: 'deploy.packageDeployManagement.projectPackage.projectTypeBackend',
@@ -765,38 +747,7 @@ function getProjectTypeName(type: string) {
         $t('deploy.packageDeployManagement.projectPackage.projectTypeDefault');
 }
 
-// 获取项目类型图标
-function getProjectTypeIcon(type: string) {
-  const iconMap: Record<string, any> = {
-    backend: ServerCrash,
-    frontend: Monitor,
-    submodule: Package,
-  };
-  return iconMap[type] || FolderOpen;
-}
-
-function isNewProjectVersion(project: any, version: any) {
-  return !!(project.version && project.version === version.version);
-}
-
-function formatProjectImageName(project: any) {
-  return `${project.imageName}${project.imageTag ? `:${project.imageTag}` : ''}`;
-}
-
-// 格式化构建耗时为 hh:mm:ss
-function formatDuration(ms: number) {
-  if (!ms || ms <= 0) return '';
-  const totalSeconds = Math.floor(ms / 1000);
-  const h = Math.floor(totalSeconds / 3600);
-  const m = Math.floor((totalSeconds % 3600) / 60);
-  const s = totalSeconds % 60;
-  if (h > 0) {
-    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-  }
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-}
-
-// 排序项目列表
+// 排序项目列表（copyVersionAs* 函数使用）
 function getSortedProjects(projects: any[]) {
   if (!projects || !Array.isArray(projects)) {
     return [];
@@ -829,62 +780,6 @@ function getSortedProjects(projects: any[]) {
     // 2. 项目版本号相同则按项目名称升序排序
     return (a.projectName || '').localeCompare(b.projectName || '', 'zh-CN');
   });
-}
-
-// 获取状态标签配置
-function getStatusConfig(status: string) {
-  const statusConfig: Record<string, { color: string; text: string }> = {
-    pending: {
-      color: 'default',
-      text: $t('deploy.packageDeployManagement.projectPackage.status.pending'),
-    },
-    building: {
-      color: 'processing',
-      text: $t('deploy.packageDeployManagement.projectPackage.status.building'),
-    },
-    running: {
-      color: 'processing',
-      text: $t('deploy.packageDeployManagement.projectPackage.status.running'),
-    },
-    success: {
-      color: 'success',
-      text: $t('deploy.packageDeployManagement.projectPackage.status.success'),
-    },
-    failed: {
-      color: 'error',
-      text: $t('deploy.packageDeployManagement.projectPackage.status.failed'),
-    },
-    skipped: {
-      color: 'warning',
-      text: $t('deploy.packageDeployManagement.projectPackage.status.skipped'),
-    },
-  };
-  return statusConfig[status] || statusConfig.pending;
-}
-
-// 获取大版本状态标签配置
-function getVersionStatusConfig(status: string) {
-  const statusConfig: Record<string, { color: string; text: string }> = {
-    building: {
-      color: 'processing',
-      text: $t(
-        'deploy.packageDeployManagement.projectPackage.versionStatus.building',
-      ),
-    },
-    success: {
-      color: 'success',
-      text: $t(
-        'deploy.packageDeployManagement.projectPackage.versionStatus.success',
-      ),
-    },
-    failed: {
-      color: 'error',
-      text: $t(
-        'deploy.packageDeployManagement.projectPackage.versionStatus.failed',
-      ),
-    },
-  };
-  return statusConfig[status] || statusConfig.building;
 }
 
 // WebSocket 消息处理器
@@ -1266,438 +1161,30 @@ onDeactivated(() => {
 
       <!-- 版本列表 -->
       <Card class="compact-list-card flex-1 overflow-y-auto">
-        <Spin :spinning="loading">
-          <div
-            v-if="versionList.length === 0"
-            class="flex items-center justify-center py-20"
-          >
-            <Empty :description="$t('common.noData')" />
-          </div>
-
-          <Collapse
-            v-else
-            v-model:active-key="activeKeys"
-            :bordered="false"
-            expand-icon-position="start"
-            class="version-collapse"
-          >
-            <CollapsePanel
-              v-for="version in sortedVersionList"
-              :key="version.id"
+        <VersionCollapseList
+          :version-list="versionList"
+          :loading="loading"
+          :show-image-name="showImageName"
+          :sort-mode="sortMode"
+          :active-keys="activeKeys"
+          @update:active-keys="activeKeys = $event"
+          @open-changelog="openChangelog"
+          @copy-as-markdown="copyVersionAsMarkdown"
+          @copy-as-json="copyVersionAsJson"
+          @copy-as-yaml="copyVersionAsYaml"
+        >
+          <template #project-name-extra="{ project }">
+            <Button
+              v-if="project.artifactListFileContent"
+              size="small"
+              type="link"
+              class="artifact-btn"
+              @click.stop="openArtifactModal(project)"
             >
-              <template #header>
-                <div class="flex w-full items-center justify-between pr-4">
-                  <div class="flex items-center gap-4">
-                    <Badge
-                      :count="version.children?.length || 0"
-                      :overflow-count="99"
-                      :number-style="{ backgroundColor: '#52c41a' }"
-                    >
-                      <div class="version-title">
-                        {{ version.version }}
-                      </div>
-                    </Badge>
-                    <Tag
-                      :color="
-                        getVersionStatusConfig(
-                          (version && version.status) || 'building',
-                        ).color
-                      "
-                      class="version-status-tag"
-                    >
-                      {{
-                        getVersionStatusConfig(
-                          (version && version.status) || 'building',
-                        ).text
-                      }}
-                    </Tag>
-                    <span class="version-time">
-                      {{ formatTime(version.buildTime) }}
-                    </span>
-                  </div>
-                  <!-- 复制按钮组 -->
-                  <div class="flex items-center gap-1">
-                    <Tooltip
-                      :title="
-                        $t(
-                          'deploy.packageDeployManagement.projectPackage.copyAsMarkdown',
-                        )
-                      "
-                    >
-                      <Button
-                        size="small"
-                        type="text"
-                        @click.stop="copyVersionAsMarkdown(version)"
-                      >
-                        <template #icon>
-                          <!-- MD icon -->
-                          <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            width="16"
-                            height="16"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                          >
-                            <path
-                              d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"
-                            />
-                            <polyline points="14 2 14 8 20 8" />
-                            <line x1="8" y1="13" x2="10" y2="11" />
-                            <polyline points="8 17 10 15 12 17 14 15 16 17" />
-                            <line x1="16" y1="13" x2="14" y2="11" />
-                          </svg>
-                        </template>
-                      </Button>
-                    </Tooltip>
-                    <Tooltip
-                      :title="
-                        $t(
-                          'deploy.packageDeployManagement.projectPackage.copyAsJson',
-                        )
-                      "
-                    >
-                      <Button
-                        size="small"
-                        type="text"
-                        @click.stop="copyVersionAsJson(version)"
-                      >
-                        <template #icon>
-                          <!-- JSON icon (curly braces) -->
-                          <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            width="16"
-                            height="16"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                          >
-                            <path
-                              d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"
-                            />
-                            <path
-                              d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"
-                            />
-                          </svg>
-                        </template>
-                      </Button>
-                    </Tooltip>
-                    <Tooltip
-                      :title="
-                        $t(
-                          'deploy.packageDeployManagement.projectPackage.copyAsYaml',
-                        )
-                      "
-                    >
-                      <Button
-                        size="small"
-                        type="text"
-                        @click.stop="copyVersionAsYaml(version)"
-                      >
-                        <template #icon>
-                          <!-- YAML icon (indented lines) -->
-                          <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            width="16"
-                            height="16"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                          >
-                            <line x1="4" y1="6" x2="20" y2="6" />
-                            <line x1="8" y1="10" x2="20" y2="10" />
-                            <line x1="8" y1="14" x2="20" y2="14" />
-                            <line x1="4" y1="18" x2="20" y2="18" />
-                          </svg>
-                        </template>
-                      </Button>
-                    </Tooltip>
-                  </div>
-                </div>
-              </template>
-
-              <!-- 项目列表（两列：左服务端，右前端） -->
-              <div
-                class="project-list-columns"
-                :class="{
-                  'project-list-columns--single':
-                    getSortedProjects(version.children).filter(
-                      (p) => p.projectType !== 'frontend',
-                    ).length === 0 ||
-                    getSortedProjects(version.children).filter(
-                      (p) => p.projectType === 'frontend',
-                    ).length === 0,
-                }"
-              >
-                <!-- 服务端列 -->
-                <div
-                  v-if="
-                    getSortedProjects(version.children).some(
-                      (p) => p.projectType !== 'frontend',
-                    )
-                  "
-                  class="project-column"
-                >
-                  <div class="project-column-body">
-                    <template
-                      v-for="project in getSortedProjects(
-                        version.children,
-                      ).filter((p) => p.projectType !== 'frontend')"
-                      :key="project.id"
-                    >
-                      <div
-                        class="project-item"
-                        :class="[
-                          `project-type-${project.projectType || 'default'}`,
-                        ]"
-                      >
-                        <div class="project-name-col">
-                          <div class="project-name-wrapper">
-                            <span class="project-name">{{
-                              project.projectName || '-'
-                            }}</span>
-                            <span
-                              v-if="isNewProjectVersion(project, version)"
-                              class="new-badge"
-                            >
-                              NEW
-                            </span>
-                            <Button
-                              v-if="project.artifactListFileContent"
-                              size="small"
-                              type="link"
-                              class="artifact-btn"
-                              @click.stop="openArtifactModal(project)"
-                            >
-                              产物
-                            </Button>
-                          </div>
-                          <span
-                            v-if="showImageName && project.imageName"
-                            class="project-image-name"
-                          >
-                            {{ formatProjectImageName(project) }}
-                          </span>
-                        </div>
-                        <span
-                          v-if="project.duration && project.duration > 0"
-                          class="duration-text"
-                        >
-                          {{ formatDuration(project.duration) }}
-                        </span>
-                        <span v-else class="duration-text"></span>
-                        <Tag color="blue" class="project-type-tag">
-                          <span class="project-type-tag-inner">
-                            <component
-                              :is="
-                                getProjectTypeIcon(project.projectType || '')
-                              "
-                              :size="15"
-                              class="project-type-icon"
-                              :class="`project-type-icon--${project.projectType || 'default'}`"
-                            />
-                            {{ getProjectTypeName(project.projectType || '') }}
-                          </span>
-                        </Tag>
-                        <Tag
-                          color="red"
-                          class="version-tag version-tag--copyable"
-                          :title="
-                            project.version ? '点击复制版本号' : undefined
-                          "
-                          @click.stop="
-                            project.version &&
-                            copyToClipboard(project.version).then(() =>
-                              message.success(`已复制：${project.version}`),
-                            )
-                          "
-                        >
-                          {{ project.version || '-' }}
-                        </Tag>
-                        <div class="project-actions">
-                          <Tag
-                            v-if="(project && project.status) !== 'success'"
-                            :color="
-                              getStatusConfig(
-                                (project && project.status) || 'pending',
-                              ).color
-                            "
-                            class="status-tag"
-                          >
-                            {{
-                              getStatusConfig(
-                                (project && project.status) || 'pending',
-                              ).text
-                            }}
-                          </Tag>
-                          <span
-                            class="changelog-btn"
-                            @click.stop="openChangelog(version, project)"
-                          >
-                            <svg
-                              xmlns="http://www.w3.org/2000/svg"
-                              width="11"
-                              height="11"
-                              viewBox="0 0 92 92"
-                              fill="currentColor"
-                              style="flex-shrink: 0"
-                            >
-                              <path
-                                d="M90.156 41.965L50.036 1.848a5.918 5.918 0 0 0-8.372 0l-8.328 8.332 10.566 10.566a7.03 7.03 0 0 1 7.23 1.684 7.043 7.043 0 0 1 1.672 7.277l10.183 10.184a7.026 7.026 0 0 1 7.278 1.672 7.04 7.04 0 0 1 0 9.957 7.045 7.045 0 0 1-9.961 0 7.038 7.038 0 0 1-1.532-7.66L49.73 33.516v27.085a7.03 7.03 0 0 1 1.86 1.297 7.04 7.04 0 0 1 0 9.957 7.045 7.045 0 0 1-9.961 0 7.04 7.04 0 0 1 0-9.957 7.074 7.074 0 0 1 2.304-1.539V33.035a7.07 7.07 0 0 1-2.304-1.535 7.047 7.047 0 0 1-1.516-7.7L29.945 13.234 1.734 41.445a5.918 5.918 0 0 0 0 8.371l40.12 40.121a5.918 5.918 0 0 0 8.372 0l39.93-39.934a5.925 5.925 0 0 0 0-8.038z"
-                              />
-                            </svg>
-                            {{
-                              $t(
-                                'deploy.packageDeployManagement.projectPackage.commitLog',
-                              )
-                            }}
-                          </span>
-                        </div>
-                      </div>
-                    </template>
-                  </div>
-                </div>
-                <!-- 前端列 -->
-                <div
-                  v-if="
-                    getSortedProjects(version.children).some(
-                      (p) => p.projectType === 'frontend',
-                    )
-                  "
-                  class="project-column"
-                >
-                  <div class="project-column-body">
-                    <template
-                      v-for="project in getSortedProjects(
-                        version.children,
-                      ).filter((p) => p.projectType === 'frontend')"
-                      :key="project.id"
-                    >
-                      <div
-                        class="project-item"
-                        :class="[
-                          `project-type-${project.projectType || 'default'}`,
-                        ]"
-                      >
-                        <div class="project-name-col">
-                          <div class="project-name-wrapper">
-                            <span class="project-name">{{
-                              project.projectName || '-'
-                            }}</span>
-                            <span
-                              v-if="isNewProjectVersion(project, version)"
-                              class="new-badge"
-                            >
-                              NEW
-                            </span>
-                            <Button
-                              v-if="project.artifactListFileContent"
-                              size="small"
-                              type="link"
-                              class="artifact-btn"
-                              @click.stop="openArtifactModal(project)"
-                            >
-                              产物
-                            </Button>
-                          </div>
-                          <span
-                            v-if="showImageName && project.imageName"
-                            class="project-image-name"
-                          >
-                            {{ formatProjectImageName(project) }}
-                          </span>
-                        </div>
-                        <span
-                          v-if="project.duration && project.duration > 0"
-                          class="duration-text"
-                        >
-                          {{ formatDuration(project.duration) }}
-                        </span>
-                        <span v-else class="duration-text"></span>
-                        <Tag color="blue" class="project-type-tag">
-                          <span class="project-type-tag-inner">
-                            <component
-                              :is="
-                                getProjectTypeIcon(project.projectType || '')
-                              "
-                              :size="15"
-                              class="project-type-icon"
-                              :class="`project-type-icon--${project.projectType || 'default'}`"
-                            />
-                            {{ getProjectTypeName(project.projectType || '') }}
-                          </span>
-                        </Tag>
-                        <Tag
-                          color="red"
-                          class="version-tag version-tag--copyable"
-                          :title="
-                            project.version ? '点击复制版本号' : undefined
-                          "
-                          @click.stop="
-                            project.version &&
-                            copyToClipboard(project.version).then(() =>
-                              message.success(`已复制：${project.version}`),
-                            )
-                          "
-                        >
-                          {{ project.version || '-' }}
-                        </Tag>
-                        <div class="project-actions">
-                          <Tag
-                            v-if="(project && project.status) !== 'success'"
-                            :color="
-                              getStatusConfig(
-                                (project && project.status) || 'pending',
-                              ).color
-                            "
-                            class="status-tag"
-                          >
-                            {{
-                              getStatusConfig(
-                                (project && project.status) || 'pending',
-                              ).text
-                            }}
-                          </Tag>
-                          <span
-                            class="changelog-btn"
-                            @click.stop="openChangelog(version, project)"
-                          >
-                            <svg
-                              xmlns="http://www.w3.org/2000/svg"
-                              width="11"
-                              height="11"
-                              viewBox="0 0 92 92"
-                              fill="currentColor"
-                              style="flex-shrink: 0"
-                            >
-                              <path
-                                d="M90.156 41.965L50.036 1.848a5.918 5.918 0 0 0-8.372 0l-8.328 8.332 10.566 10.566a7.03 7.03 0 0 1 7.23 1.684 7.043 7.043 0 0 1 1.672 7.277l10.183 10.184a7.026 7.026 0 0 1 7.278 1.672 7.04 7.04 0 0 1 0 9.957 7.045 7.045 0 0 1-9.961 0 7.038 7.038 0 0 1-1.532-7.66L49.73 33.516v27.085a7.03 7.03 0 0 1 1.86 1.297 7.04 7.04 0 0 1 0 9.957 7.045 7.045 0 0 1-9.961 0 7.04 7.04 0 0 1 0-9.957 7.074 7.074 0 0 1 2.304-1.539V33.035a7.07 7.07 0 0 1-2.304-1.535 7.047 7.047 0 0 1-1.516-7.7L29.945 13.234 1.734 41.445a5.918 5.918 0 0 0 0 8.371l40.12 40.121a5.918 5.918 0 0 0 8.372 0l39.93-39.934a5.925 5.925 0 0 0 0-8.038z"
-                              />
-                            </svg>
-                            {{
-                              $t(
-                                'deploy.packageDeployManagement.projectPackage.commitLog',
-                              )
-                            }}
-                          </span>
-                        </div>
-                      </div>
-                    </template>
-                  </div>
-                </div>
-              </div>
-            </CollapsePanel>
-          </Collapse>
-        </Spin>
+              产物
+            </Button>
+          </template>
+        </VersionCollapseList>
       </Card>
     </div>
     <!-- end flex container -->
@@ -2057,133 +1544,10 @@ onDeactivated(() => {
   white-space: nowrap;
 }
 
-/* project-package 独有：项目列表列宽（含构建时长列） */
-.project-item {
-  grid-template-columns: repeat(5, 1fr);
-  column-gap: 8px;
-}
-
-.project-item > * {
-  justify-self: end;
-}
-
-.project-item > :first-child {
-  justify-self: start;
-}
-
-.project-item .project-type-tag,
-.project-item .version-tag,
-.project-item .status-tag {
-  justify-self: end;
-}
-
-.version-tag--copyable {
-  cursor: pointer;
-  user-select: none;
-}
-
-.version-tag--copyable:hover {
-  opacity: 0.8;
-}
-
-.project-actions {
-  display: flex;
-  gap: 5px;
-  align-items: center;
-  justify-content: flex-end;
-  justify-self: end;
-}
-
-/* 复制按钮样式 */
-:deep(.ant-btn-text) svg {
-  transition: all 0.2s ease;
-}
-
-:deep(.ant-btn-text):hover svg {
-  color: hsl(var(--primary));
-  transform: scale(1.1);
-}
-
-.changelog-btn {
-  display: inline-flex;
-  flex-shrink: 0;
-  gap: 4px;
-  align-items: center;
-  justify-content: center;
-  height: 24px;
-  padding: 0 8px;
-  font-size: 11px;
-  color: #f05033;
-  white-space: nowrap;
-  cursor: pointer;
-  border: 1px solid #f05033;
-  border-radius: 4px;
-  opacity: 0.85;
-  transition:
-    opacity 0.15s,
-    background-color 0.15s;
-}
-
-.changelog-btn:hover {
-  background-color: rgb(240 80 51 / 8%);
-  opacity: 1;
-}
-
-.changelog-placeholder {
-  display: block;
-}
-
-.project-name-wrapper {
-  display: inline-flex;
-  gap: 5px;
-  align-items: center;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.new-badge {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  height: 16px;
-  padding: 0 5px;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
-  color: #fff;
-  letter-spacing: 0.5px;
-  background: #52c41a;
-  border-radius: 3px;
-}
-
-.project-item .duration-text {
-  font-size: 13px;
-  color: hsl(var(--muted-foreground));
-  white-space: nowrap;
-  cursor: default;
-}
-
-.project-type-tag-inner {
-  display: inline-flex;
-  gap: 5px;
-  align-items: center;
-}
-
-:deep(.project-type-icon--backend) {
-  color: #69b1ff;
-}
-
-:deep(.project-type-icon--frontend) {
-  color: #95de64;
-}
-
-:deep(.project-type-icon--submodule) {
-  color: #ffd666;
-}
-
-:deep(.project-type-icon--default) {
-  color: #d9d9d9;
+/* project-package 专属：列宽含构建时长列 */
+:deep(.project-item) {
+  grid-template-columns: 1fr 60px 90px 100px auto;
+  column-gap: 16px;
 }
 
 /* Changelog Modal 样式 */
