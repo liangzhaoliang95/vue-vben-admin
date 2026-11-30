@@ -3,6 +3,8 @@ import { defineConfig } from '@vben/vite-config';
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore
 export default defineConfig(async () => {
+  const proxyTarget = process.env['VITE_PROXY_TARGET'] ?? 'http://127.0.0.1:8080/server';
+
   return {
     application: {},
     vite: {
@@ -16,9 +18,7 @@ export default defineConfig(async () => {
           '/server': {
             changeOrigin: true,
             rewrite: (path) => path.replace(/^\/server/, ''),
-            // 后端服务地址（使用 127.0.0.1 避免 DNS 解析延迟）
-            target: 'http://127.0.0.1:8080/server',
-            //target: 'https://simple.plaso.cn/server',
+            target: proxyTarget,
             ws: true,
           },
         },
