@@ -939,7 +939,7 @@ function formatDuration(ms: number) {
 
 function formatCommitTime(ms: number) {
   if (!ms) return '-';
-  return new Date(ms).toLocaleString('zh-CN', {
+  return new Date(ms * 1000).toLocaleString('zh-CN', {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
