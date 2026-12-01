@@ -53,7 +53,9 @@ const [Drawer, drawerApi] = useVbenDrawer({
 async function loadData(businessLineId?: number) {
   loading.value = true;
   try {
-    const blId = businessLineId ?? (businessStore.currentBusinessLineId as number | undefined);
+    const blId =
+      businessLineId ??
+      (businessStore.currentBusinessLineId as number | undefined);
     const [usersRes, blacklistRes] = await Promise.all([
       getDeployEnvironmentBlacklistUsers(blId),
       getDeployEnvironmentBlacklist(environmentId.value),
@@ -81,7 +83,9 @@ async function handleConfirm() {
   try {
     await saveDeployEnvironmentBlacklist(environmentId.value, targetKeys.value);
     message.success(
-      $t('deploy.packageDeployManagement.environmentConfig.accessBlacklist.saveSuccess'),
+      $t(
+        'deploy.packageDeployManagement.environmentConfig.accessBlacklist.saveSuccess',
+      ),
     );
     emits('success');
     drawerApi.close();
@@ -102,19 +106,31 @@ async function handleConfirm() {
       <div class="bl-wrap">
         <div class="bl-tip">
           <span class="bl-tip-icon">🚫</span>
-          {{ $t('deploy.packageDeployManagement.environmentConfig.accessBlacklist.desc') }}
+          {{
+            $t(
+              'deploy.packageDeployManagement.environmentConfig.accessBlacklist.desc',
+            )
+          }}
         </div>
 
         <Transfer
           v-model:target-keys="targetKeys"
           :data-source="dataSource"
-          :titles="[$t('deploy.packageDeployManagement.environmentConfig.accessBlacklist.transferLeft'), $t('deploy.packageDeployManagement.environmentConfig.accessBlacklist.transferRight')]"
+          :titles="[
+            $t(
+              'deploy.packageDeployManagement.environmentConfig.accessBlacklist.transferLeft',
+            ),
+            $t(
+              'deploy.packageDeployManagement.environmentConfig.accessBlacklist.transferRight',
+            ),
+          ]"
           :render="(item) => `${item.title}（${item.description}）`"
           :list-style="{ flex: 1, height: 'calc(100vh - 240px)' }"
           show-search
-          :filter-option="(inputValue, item) =>
-            item.title.toLowerCase().includes(inputValue.toLowerCase()) ||
-            item.description.toLowerCase().includes(inputValue.toLowerCase())
+          :filter-option="
+            (inputValue, item) =>
+              item.title.toLowerCase().includes(inputValue.toLowerCase()) ||
+              item.description.toLowerCase().includes(inputValue.toLowerCase())
           "
           class="bl-transfer"
           @change="handleChange"
