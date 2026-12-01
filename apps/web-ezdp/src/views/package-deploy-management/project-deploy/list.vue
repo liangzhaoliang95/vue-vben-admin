@@ -14,11 +14,7 @@ import {
   Table,
   Tag,
 } from 'ant-design-vue';
-import {
-  ArrowUp10,
-  GitCompareArrows,
-  Hammer,
-} from 'lucide-vue-next';
+import { ArrowUp10, GitCompareArrows, Hammer } from 'lucide-vue-next';
 
 import VersionCollapseList from '../VersionCollapseList.vue';
 
@@ -40,7 +36,6 @@ import {
 import { $t } from '#/locales';
 import { useWebSocketStore } from '#/store/websocket';
 import { copyToClipboard } from '#/utils/clipboard';
-
 
 const businessStore = useBusinessStore();
 const wsStore = useWebSocketStore();
@@ -64,7 +59,6 @@ const activeKeys = ref<string[]>([]); // 展开的版本面板
 // 排序模式：version=版本内项目按类型排序，name=版本内项目按名称升序（版本列表本身始终按版本号降序）
 const sortMode = ref<'name' | 'version'>('version');
 const showImageName = ref(false);
-
 
 // 当前环境正在使用的版本ID
 const currentEnvironmentVersionId = ref<null | string>(null);
@@ -695,8 +689,11 @@ function getProjectTypeName(type: string) {
 function formatTime(timestamp: number) {
   if (!timestamp) return '-';
   return new Date(timestamp).toLocaleString('zh-CN', {
-    year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
   });
 }
 
@@ -721,7 +718,6 @@ function getProjectTypeText(type: string) {
   }
   return type;
 }
-
 
 // WebSocket 消息处理器
 function handleWebSocketMessage(message: any) {
@@ -795,7 +791,6 @@ async function openChangelog(_version: any, project: any) {
     changelogLoading.value = false;
   }
 }
-
 
 function formatCommitTime(ms: number) {
   if (!ms) return '-';
@@ -1070,7 +1065,11 @@ onDeactivated(() => {
               @click.stop="handleIncrementalDeploy(version)"
             >
               <ArrowUp10 />
-              {{ $t('deploy.packageDeployManagement.projectDeploy.incrementalDeploy') }}
+              {{
+                $t(
+                  'deploy.packageDeployManagement.projectDeploy.incrementalDeploy',
+                )
+              }}
             </Button>
             <Button
               danger
@@ -1080,7 +1079,9 @@ onDeactivated(() => {
               @click.stop="handleFullDeploy(version)"
             >
               <Hammer />
-              {{ $t('deploy.packageDeployManagement.projectDeploy.fullDeploy') }}
+              {{
+                $t('deploy.packageDeployManagement.projectDeploy.fullDeploy')
+              }}
             </Button>
           </template>
           <template #project-row-actions="{ project }">
