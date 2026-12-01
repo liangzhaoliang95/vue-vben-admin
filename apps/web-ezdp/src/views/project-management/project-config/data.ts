@@ -118,8 +118,12 @@ export function useFormSchema(): VbenFormSchema[] {
       formItemClass: 'col-span-12',
       defaultValue: true,
       componentProps: {
-        checkedChildren: $t('deploy.projectManagement.projectConfig.buildEnabledOn'),
-        unCheckedChildren: $t('deploy.projectManagement.projectConfig.buildEnabledOff'),
+        checkedChildren: $t(
+          'deploy.projectManagement.projectConfig.buildEnabledOn',
+        ),
+        unCheckedChildren: $t(
+          'deploy.projectManagement.projectConfig.buildEnabledOff',
+        ),
       },
     },
   ];
@@ -301,13 +305,19 @@ export function useColumns(
       cellRender: {
         name: 'CellSwitch',
         attrs: {
-          beforeChange: (newVal: boolean, row: ProjectConfigApi.ProjectConfig) =>
-            onBuildEnabledChange(row, newVal),
+          beforeChange: (
+            newVal: boolean,
+            row: ProjectConfigApi.ProjectConfig,
+          ) => onBuildEnabledChange(row, newVal),
         },
         props: {
-          checkedChildren: $t('deploy.projectManagement.projectConfig.buildEnabledOn'),
+          checkedChildren: $t(
+            'deploy.projectManagement.projectConfig.buildEnabledOn',
+          ),
           checkedValue: true,
-          unCheckedChildren: $t('deploy.projectManagement.projectConfig.buildEnabledOff'),
+          unCheckedChildren: $t(
+            'deploy.projectManagement.projectConfig.buildEnabledOff',
+          ),
           unCheckedValue: false,
         },
       },
