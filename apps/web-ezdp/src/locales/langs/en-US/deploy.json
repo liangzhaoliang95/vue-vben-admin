@@ -227,6 +227,9 @@
       "hasDeployConfig": "Deploy",
       "configured": "Configured",
       "notConfigured": "Not Configured",
+      "buildEnabled": "Build Switch",
+      "buildEnabledOn": "Enabled",
+      "buildEnabledOff": "Disabled",
       "sort": {
         "label": "Sort By",
         "projectId": "Project ID",

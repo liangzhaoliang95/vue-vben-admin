@@ -18,6 +18,7 @@ import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import {
   deleteProjectConfig,
   getProjectConfigList,
+  updateProjectConfig,
 } from '#/api/project-management/project-config';
 import { $t } from '#/locales';
 
@@ -55,7 +56,12 @@ const [Grid, gridApi] = useVbenVxeGrid({
     submitOnChange: true,
   },
   gridOptions: {
-    columns: useColumns(onActionClick, onBuildConfigClick, onDeployConfigClick),
+    columns: useColumns(
+      onActionClick,
+      onBuildConfigClick,
+      onDeployConfigClick,
+      onBuildEnabledChange,
+    ),
     height: 'auto',
     keepSource: true,
     proxyConfig: {
@@ -202,6 +208,19 @@ async function onBuildConfigClick(row: ProjectConfigApi.ProjectConfig) {
       tab: 'build',
     },
   });
+}
+
+async function onBuildEnabledChange(
+  row: ProjectConfigApi.ProjectConfig,
+  newVal: boolean,
+) {
+  try {
+    await updateProjectConfig(row.id, { buildEnabled: newVal });
+    message.success($t('ui.successMessage.update'));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function onDeployConfigClick(row: ProjectConfigApi.ProjectConfig) {

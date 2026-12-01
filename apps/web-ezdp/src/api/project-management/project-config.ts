@@ -12,6 +12,7 @@ export namespace ProjectConfigApi {
     businessLineId: number;
     hasBuildConfig?: boolean;
     hasDeployConfig?: boolean;
+    buildEnabled?: boolean;
     createdAt: number;
     updatedAt: number;
   }

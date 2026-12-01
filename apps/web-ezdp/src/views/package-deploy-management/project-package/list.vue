@@ -489,7 +489,7 @@ async function loadSingleBuildProjects() {
 
     const res = await getProjectConfigList(queryParams);
     singleBuildProjects.value = (res.items || []).filter(
-      (project) => project.hasBuildConfig,
+      (project) => project.hasBuildConfig && project.buildEnabled !== false,
     );
   } catch (error) {
     console.error('[项目打包] 加载可构建项目列表失败:', error);

@@ -60,6 +60,7 @@ const [Drawer, drawerApi] = useVbenDrawer({
             projectUrl: detail.projectUrl,
             type: detail.type,
             businessLineId: detail.businessLineId,
+            buildEnabled: detail.buildEnabled !== false,
           });
         } catch (error: any) {
           console.error('获取详情失败:', error);
@@ -117,6 +118,11 @@ async function handleConfirm() {
 
   // 项目ID必填
   submitData.projectId = values.projectId;
+
+  // 打包开关
+  if (values.buildEnabled !== undefined) {
+    submitData.buildEnabled = values.buildEnabled;
+  }
 
   try {
     if (id.value) {
