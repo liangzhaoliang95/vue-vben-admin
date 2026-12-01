@@ -30,7 +30,7 @@ import {
   getProjectChangelog,
 } from '#/api/package-deploy-management/project-package';
 import {
-  getDeployEnvironmentList,
+  getAccessibleDeployEnvironmentList,
   getEnvironmentProjectVersions,
 } from '#/api/project-management/deploy-environment';
 import { $t } from '#/locales';
@@ -160,8 +160,8 @@ async function loadDeployEnvironments(force: boolean = false) {
   }
 
   try {
-    const res = await getDeployEnvironmentList({
-      page: 1,
+    const res = await getAccessibleDeployEnvironmentList({
+      pageIndex: 1,
       pageSize: 1000,
       excludeAgent: true, // 排除Agent环境，只显示Web界面可发布的环境
     });

@@ -137,6 +137,9 @@ async function handleSave() {
       data.containerName = formState.containerName;
     } else if (formState.deployType === 'ossutil') {
       data.ossName = formState.ossName;
+      if (formState.postScriptContent) {
+        data.postScriptContent = formState.postScriptContent;
+      }
     } else if (formState.deployType === 'script') {
       data.scriptContent = formState.scriptContent;
       if (formState.postScriptContent) {
@@ -304,6 +307,33 @@ onMounted(() => {
               )
             "
           />
+        </FormItem>
+
+        <FormItem
+          :label="
+            $t(
+              'deploy.projectManagement.projectConfig.deployConfig.postScriptContent',
+            )
+          "
+          name="postScriptContent"
+        >
+          <ShellEditor
+            v-model:value="formState.postScriptContent"
+            :min-rows="6"
+            :max-rows="15"
+            :placeholder="
+              $t(
+                'deploy.projectManagement.projectConfig.deployConfig.postScriptContentPlaceholder',
+              )
+            "
+          />
+          <div class="mt-1 text-xs text-gray-500">
+            {{
+              $t(
+                'deploy.projectManagement.projectConfig.deployConfig.postScriptContentTip',
+              )
+            }}
+          </div>
         </FormItem>
       </template>
 

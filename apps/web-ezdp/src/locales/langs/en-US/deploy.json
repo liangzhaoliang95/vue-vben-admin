@@ -250,7 +250,7 @@
         "imageNamePlaceholder": "For example: myapp or registry.example.com/myapp",
         "dockerSecret": "Repository Configuration",
         "dockerSecretPlaceholder": "Please select Docker repository configuration (optional)",
-        "ossName": "OSS Name",
+        "ossName": "Artifact Name",
         "ossNamePlaceholder": "Frontend project build resource upload directory, for example: my-frontend-app",
         "buildArgs": "Build Arguments",
         "buildArgsPlaceholder": "JSON format, for example: {\"ENV\": \"production\", \"VERSION\": \"1.0.0\"}",
@@ -693,6 +693,16 @@
         "frontend": "Frontend",
         "backend": "Backend",
         "noData": "No project deployment records in this environment"
+      },
+      "accessBlacklist": {
+        "title": "Access Blacklist",
+        "desc": "Users added to the blacklist will not be able to view this environment or deploy to it.",
+        "noUsers": "No users available in current business line",
+        "saveSuccess": "Blacklist saved successfully",
+        "saveFailed": "Failed to save blacklist",
+        "loadFailed": "Failed to load data",
+        "transferLeft": "Accessible Users",
+        "transferRight": "Blocked Users"
       }
     }
   }

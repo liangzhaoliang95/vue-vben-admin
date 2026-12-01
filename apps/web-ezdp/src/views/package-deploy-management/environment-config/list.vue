@@ -21,6 +21,7 @@ import {
 import { $t } from '#/locales';
 
 import { loadReferenceData, useColumns, useGridFormSchema } from './data';
+import AccessBlacklistDrawer from './modules/access-blacklist-drawer.vue';
 import EnvVarsDrawer from './modules/env-vars-drawer.vue';
 import Form from './modules/form.vue';
 import VersionModal from './modules/version-modal.vue';
@@ -45,6 +46,11 @@ const [FormDrawer, formDrawerApi] = useVbenDrawer({
 
 const [EnvVarsDrawerComp, envVarsDrawerApi] = useVbenDrawer({
   connectedComponent: EnvVarsDrawer,
+  destroyOnClose: true,
+});
+
+const [AccessBlacklistDrawerComp, accessBlacklistDrawerApi] = useVbenDrawer({
+  connectedComponent: AccessBlacklistDrawer,
   destroyOnClose: true,
 });
 
@@ -134,6 +140,10 @@ function onActionClick(
       onEnvVars(e.row);
       break;
     }
+    case 'accessBlacklist': {
+      onAccessBlacklist(e.row);
+      break;
+    }
   }
 }
 
@@ -164,6 +174,12 @@ function onEdit(row: DeployEnvironmentApi.DeployEnvironment) {
 function onEnvVars(row: DeployEnvironmentApi.DeployEnvironment) {
   envVarsDrawerApi
     .setData({ id: row.id, name: row.name, envVars: row.envVars })
+    .open();
+}
+
+function onAccessBlacklist(row: DeployEnvironmentApi.DeployEnvironment) {
+  accessBlacklistDrawerApi
+    .setData({ id: row.id, name: row.name, businessLineId: row.businessLineId })
     .open();
 }
 
@@ -200,6 +216,7 @@ function showVersionModal(id: string, name: string) {
   <Page auto-content-height>
     <FormDrawer @success="onRefresh" />
     <EnvVarsDrawerComp @success="onRefresh" />
+    <AccessBlacklistDrawerComp @success="onRefresh" />
     <VersionModal
       v-model:open="versionModalOpen"
       :environment-id="selectedEnvironment.id"

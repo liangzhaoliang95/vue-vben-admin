@@ -4,6 +4,7 @@ import { defineConfig } from '@vben/vite-config';
 // @ts-ignore
 export default defineConfig(async () => {
   const proxyTarget = 'http://127.0.0.1:8080/server';
+  // const proxyTarget = 'https://simple.plaso.cn/server';
 
   return {
     application: {},

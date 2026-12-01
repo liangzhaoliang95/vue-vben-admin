@@ -381,6 +381,7 @@ export function useColumns<T = DeployEnvironmentApi.DeployEnvironment>(
       field: 'name',
       title: $t('deploy.packageDeployManagement.environmentConfig.name'),
       minWidth: 120,
+      fixed: 'left',
       className: 'env-name-cell',
     },
     {
@@ -489,6 +490,12 @@ export function useColumns<T = DeployEnvironmentApi.DeployEnvironment>(
               'deploy.packageDeployManagement.environmentConfig.envVarsDrawer.title',
             ),
           },
+          {
+            code: 'accessBlacklist',
+            text: $t(
+              'deploy.packageDeployManagement.environmentConfig.accessBlacklist.title',
+            ),
+          },
           'edit',
           'delete',
         ],
@@ -496,7 +503,7 @@ export function useColumns<T = DeployEnvironmentApi.DeployEnvironment>(
       field: 'operation',
       fixed: 'right',
       title: $t('common.action'),
-      width: 220,
+      width: 280,
     },
   ];
 }

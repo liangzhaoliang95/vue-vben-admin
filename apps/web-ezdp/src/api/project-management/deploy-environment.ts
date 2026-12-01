@@ -152,12 +152,60 @@ async function updateDeployEnvironmentEnvVars(
   );
 }
 
+/**
+ * 获取发布环境黑名单用户ID列表
+ */
+async function getDeployEnvironmentBlacklist(deployEnvironmentId: string) {
+  return requestClient.post<{ userIds: string[] }>(
+    '/projectManagement/deployEnvironment/blacklist/get',
+    { deployEnvironmentId },
+  );
+}
+
+/**
+ * 保存发布环境黑名单
+ */
+async function saveDeployEnvironmentBlacklist(
+  deployEnvironmentId: string,
+  userIds: string[],
+) {
+  return requestClient.post(
+    '/projectManagement/deployEnvironment/blacklist/save',
+    { deployEnvironmentId, userIds },
+  );
+}
+
+/**
+ * 获取业务线下的用户列表（用于黑名单选择）
+ */
+async function getDeployEnvironmentBlacklistUsers(businessLineId?: number) {
+  return requestClient.post<{
+    items: Array<{ id: string; loginName: string; userName: string }>;
+  }>('/projectManagement/deployEnvironment/blacklist/users', {
+    businessLineId,
+  });
+}
+
+/**
+ * 获取当前用户可访问的发布环境列表（发布页面用，含黑名单过滤，仅返回 id/name）
+ */
+async function getAccessibleDeployEnvironmentList(params: Recordable<any>) {
+  return requestClient.post<{
+    items: Array<{ id: string; name: string }>;
+    total: number;
+  }>('/projectManagement/deployEnvironment/listAccessible', params);
+}
+
 export {
   createDeployEnvironment,
   deleteDeployEnvironment,
+  getAccessibleDeployEnvironmentList,
+  getDeployEnvironmentBlacklist,
+  getDeployEnvironmentBlacklistUsers,
   getDeployEnvironmentDetail,
   getDeployEnvironmentList,
   getEnvironmentProjectVersions,
+  saveDeployEnvironmentBlacklist,
   updateDeployEnvironment,
   updateDeployEnvironmentEnvVars,
   updateDeployEnvironmentOrder,
