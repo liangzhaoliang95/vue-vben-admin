@@ -26,6 +26,15 @@ export function useGridFormSchema(): VbenFormSchema[] {
       label: $t('system.auditLog.loginName'),
     },
     {
+      component: 'Input',
+      componentProps: {
+        allowClear: true,
+        placeholder: $t('system.auditLog.actionDescPlaceholder'),
+      },
+      fieldName: 'actionDesc',
+      label: $t('system.auditLog.actionDesc'),
+    },
+    {
       component: 'Select',
       componentProps: {
         allowClear: true,
@@ -45,6 +54,14 @@ export function useGridFormSchema(): VbenFormSchema[] {
           {
             label: $t('system.auditLog.auditKeyProjectRelease'),
             value: 'ProjectRelease',
+          },
+          {
+            label: $t('system.auditLog.auditKeyEnvironmentConfig'),
+            value: 'EnvironmentConfig',
+          },
+          {
+            label: $t('system.auditLog.auditKeyScheduledTask'),
+            value: 'ScheduledTask',
           },
         ],
         placeholder: $t('system.auditLog.auditKeyPlaceholder'),
@@ -78,6 +95,20 @@ export function useGridFormSchema(): VbenFormSchema[] {
   ];
 }
 
+const AUDIT_KEY_MAP: Record<string, string> = {
+  ProjectPackage: 'system.auditLog.auditKeyBuild',
+  ProjectDeploy: 'system.auditLog.auditKeyDeploy',
+  BranchManagement: 'system.auditLog.auditKeyBranchManagement',
+  ProjectRelease: 'system.auditLog.auditKeyProjectRelease',
+  EnvironmentConfig: 'system.auditLog.auditKeyEnvironmentConfig',
+  ScheduledTask: 'system.auditLog.auditKeyScheduledTask',
+};
+
+export function formatAuditKey(value: string): string {
+  const key = AUDIT_KEY_MAP[value];
+  return key ? $t(key) : value;
+}
+
 export function useColumns(): VxeTableGridOptions<SystemAuditLogApi.AuditLog>['columns'] {
   const businessStore = useBusinessStore();
 
@@ -101,16 +132,9 @@ export function useColumns(): VxeTableGridOptions<SystemAuditLogApi.AuditLog>['c
     {
       field: 'auditKey',
       title: $t('system.auditLog.auditKey'),
-      width: 110,
-      formatter: ({ cellValue }: { cellValue: string }) => {
-        const map: Record<string, string> = {
-          ProjectPackage: $t('system.auditLog.auditKeyBuild'),
-          ProjectDeploy: $t('system.auditLog.auditKeyDeploy'),
-          BranchManagement: $t('system.auditLog.auditKeyBranchManagement'),
-          ProjectRelease: $t('system.auditLog.auditKeyProjectRelease'),
-        };
-        return map[cellValue] || cellValue;
-      },
+      width: 130,
+      formatter: ({ cellValue }: { cellValue: string }) =>
+        formatAuditKey(cellValue),
     },
     {
       field: 'businessLineId',
@@ -148,6 +172,13 @@ export function useColumns(): VxeTableGridOptions<SystemAuditLogApi.AuditLog>['c
           second: '2-digit',
         });
       },
+    },
+    {
+      field: 'operation',
+      fixed: 'right',
+      slots: { default: 'operation' },
+      title: $t('system.auditLog.operation'),
+      width: 80,
     },
   ];
 }

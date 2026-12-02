@@ -26,6 +26,7 @@ export namespace SystemAuditLogApi {
     businessLineId?: number;
     auditKey?: string;
     loginName?: string;
+    actionDesc?: string;
     startMs?: number;
     endMs?: number;
   }
