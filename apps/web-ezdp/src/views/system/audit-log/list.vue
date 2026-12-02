@@ -111,12 +111,7 @@ watch(
       :width="600"
       destroy-on-close
     >
-      <Descriptions
-        v-if="currentLog"
-        :column="1"
-        bordered
-        size="small"
-      >
+      <Descriptions v-if="currentLog" :column="1" bordered size="small">
         <DescriptionsItem :label="$t('system.auditLog.loginName')">
           {{ currentLog.loginName }}
         </DescriptionsItem>
@@ -162,7 +157,9 @@ watch(
           v-if="currentLog.requestBody"
           :label="$t('system.auditLog.requestBody')"
         >
-          <pre class="request-body-pre">{{ formatRequestBody(currentLog.requestBody) }}</pre>
+          <pre class="request-body-pre">{{
+            formatRequestBody(currentLog.requestBody)
+          }}</pre>
         </DescriptionsItem>
       </Descriptions>
     </Drawer>
@@ -180,11 +177,11 @@ watch(
 }
 
 .request-body-pre {
-  margin: 0;
-  font-size: 12px;
-  white-space: pre-wrap;
-  word-break: break-all;
   max-height: 300px;
+  margin: 0;
   overflow-y: auto;
+  font-size: 12px;
+  word-break: break-all;
+  white-space: pre-wrap;
 }
 </style>

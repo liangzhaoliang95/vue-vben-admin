@@ -37,9 +37,7 @@ export namespace SystemAuditLogApi {
   }
 }
 
-export async function getAuditLogList(
-  params: SystemAuditLogApi.ListParams,
-) {
+export async function getAuditLogList(params: SystemAuditLogApi.ListParams) {
   return requestClient.post<SystemAuditLogApi.ListResult>(
     '/auditLog/list',
     params,
