@@ -411,7 +411,7 @@ onMounted(async () => {
   terminal = new Terminal({
     fontSize: 14,
     fontFamily:
-      '"SF Mono", Monaco, Menlo, "Roboto Mono", "Source Code Pro", "Courier New", monospace',
+      '"JetBrainsMono Nerd Font", "JetBrains Mono", "Fira Code", Menlo, Monaco, "Courier New", monospace',
     fontWeight: '500',
     fontWeightBold: '700',
     cursorBlink: true,
@@ -1194,7 +1194,7 @@ watch([levelFilters, visibleFields], reRenderLogs, {
 :deep(.xterm) {
   height: 100%;
   font-family:
-    '0xProto Nerd Font Mono', 'JetBrains Mono', 'Fira Code', Consolas, Monaco,
+    'JetBrainsMono Nerd Font', '0xProto Nerd Font Mono', 'JetBrains Mono', 'Fira Code', Consolas, Monaco,
     'Courier New', monospace;
   line-height: 1.8;
   letter-spacing: 1px;
@@ -1235,5 +1235,15 @@ watch([levelFilters, visibleFields], reRenderLogs, {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+</style>
+
+<style>
+@font-face {
+  font-family: 'JetBrainsMono Nerd Font';
+  font-style: normal;
+  font-weight: normal;
+  src: url('/fonts/JetBrainsMonoNerdFont-Regular.ttf') format('truetype');
+  font-display: swap;
 }
 </style>
