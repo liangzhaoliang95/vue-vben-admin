@@ -1194,8 +1194,8 @@ watch([levelFilters, visibleFields], reRenderLogs, {
 :deep(.xterm) {
   height: 100%;
   font-family:
-    'JetBrainsMono Nerd Font', Menlo, Monaco, 'Courier New',
-    'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', monospace;
+    'JetBrainsMono Nerd Font', Menlo, Monaco, 'Courier New', 'PingFang SC',
+    'Microsoft YaHei', 'Noto Sans SC', monospace;
   line-height: 1.8;
   letter-spacing: 1px;
 }
@@ -1243,7 +1243,8 @@ watch([levelFilters, visibleFields], reRenderLogs, {
   font-family: 'JetBrainsMono Nerd Font';
   font-style: normal;
   font-weight: normal;
-  src: url('https://www.rkclass.cn/cdn/fonts/JetBrainsMonoNerdFont-Regular.ttf') format('truetype');
+  src: url('https://www.rkclass.cn/cdn/fonts/JetBrainsMonoNerdFont-Regular.ttf')
+    format('truetype');
   font-display: swap;
 }
 </style>
