@@ -1,0 +1,22 @@
+# 前端构建基础镜像
+# 构建并推送：
+#   docker build -f Dockerfile.base \
+#     -t docker.plaso.cn/ezdp-frontend-base:node20-pnpm10.14.0 .
+#   docker push docker.plaso.cn/ezdp-frontend-base:node20-pnpm10.14.0
+ARG NODE_IMAGE=docker-hub.geekz.cn:81/node:20-alpine
+FROM ${NODE_IMAGE}
+
+ARG APK_MIRROR=mirrors.aliyun.com
+ARG NPM_REGISTRY=https://registry.npmmirror.com
+ARG PNPM_VERSION=10.14.0
+
+# 安装前端原生依赖的编译工具，并预装项目指定版本的 pnpm。
+RUN sed -i "s/dl-cdn.alpinelinux.org/${APK_MIRROR}/g" /etc/apk/repositories \
+    && apk add --no-cache python3 make g++ \
+    && npm config set registry "${NPM_REGISTRY}" \
+    && corepack enable \
+    && corepack prepare "pnpm@${PNPM_VERSION}" --activate \
+    && pnpm config set registry "${NPM_REGISTRY}" \
+    && pnpm --version
+
+WORKDIR /app
