@@ -66,6 +66,9 @@ const selectedValue = computed({
     switchingBusinessLine.value = true;
     try {
       await businessStore.switchBusinessLine(id);
+      // 刷新前强制同步持久化，否则 watch 触发的写入可能晚于 reload()，
+      // 刷新后 hydrate 会恢复成旧的业务线
+      businessStore.$persist();
       // 先跳转到根路由，确保reload后停留在首页
       await router.replace('/');
       // 使用页面刷新确保菜单100%正确更新
