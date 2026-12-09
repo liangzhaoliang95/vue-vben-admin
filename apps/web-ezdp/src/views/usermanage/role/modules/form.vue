@@ -10,7 +10,7 @@ import { useVbenDrawer } from '@vben/common-ui';
 import { Tree } from 'ant-design-vue';
 
 import { useVbenForm } from '#/adapter/form';
-import { getRoleMenuApi } from '#/api/core/business';
+import { getRoleMenuByRoleIdApi } from '#/api/core/business';
 import {
   createRole,
   getAllMenus,
@@ -75,7 +75,7 @@ const [Drawer, drawerApi] = useVbenDrawer({
         // 如果是编辑，需要加载角色的菜单权限
         if (data.id) {
           try {
-            const roleMenus = await getRoleMenuApi(data.id);
+            const roleMenus = await getRoleMenuByRoleIdApi(data.id);
             // 只提取叶子节点（没有子节点的菜单）
             // 因为 Tree 组件在非 check-strictly 模式下会自动级联
             // 如果我们勾选了父节点，Tree 会自动勾选所有子节点

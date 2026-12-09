@@ -12,7 +12,6 @@ import { useTitle } from '@vueuse/core';
 import {
   getBusinessLinesApi,
   getRoleMenuApi,
-  getRolePowerCodesApi,
   switchBusinessLine,
 } from '#/api';
 import { $t, setupI18n } from '#/locales';
@@ -91,7 +90,6 @@ async function bootstrap(namespace: string) {
   registerBusinessApiProvider({
     fetchBusinessLines: getBusinessLinesApi,
     fetchRoleMenu: getRoleMenuApi,
-    fetchRolePowerCodes: getRolePowerCodesApi,
     switchBusinessLine: async (businessLineId: number) => {
       await switchBusinessLine(businessLineId);
     },

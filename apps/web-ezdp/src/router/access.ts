@@ -39,7 +39,7 @@ async function generateAccess(options: GenerateMenuAndRoutesOptions) {
 
       try {
         // 使用后端真实接口获取当前角色的菜单
-        const menus = await businessStore.ensureCurrentRoleMenus(true);
+        const menus = await businessStore.ensureCurrentRoleMenus();
         return menus;
       } finally {
         // 菜单加载完成后清除定时器并关闭 loading

@@ -6,14 +6,12 @@ export function getBusinessLinesApi() {
   return requestClient.get<BusinessLineRoles[]>('/role/businessLines');
 }
 
-export function getRoleMenuApi(roleId: number) {
-  return requestClient.post<MenuTreeNode[]>('/role/getRoleMenu', {
-    roleId,
-  });
+export function getRoleMenuApi() {
+  return requestClient.post<MenuTreeNode[]>('/role/getRoleMenu', {});
 }
 
-export function getRolePowerCodesApi(roleId: number) {
-  return requestClient.post<string[]>('/role/getRolePowerCodes', {
+export function getRoleMenuByRoleIdApi(roleId: number) {
+  return requestClient.post<MenuTreeNode[]>('/role/getRoleMenuByRoleId', {
     roleId,
   });
 }

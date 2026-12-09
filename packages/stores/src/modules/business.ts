@@ -58,8 +58,7 @@ interface ButtonPermission {
 
 interface BusinessApiProvider {
   fetchBusinessLines: () => Promise<BusinessLineRoles[]>;
-  fetchRoleMenu: (roleId: number) => Promise<MenuTreeNode[]>;
-  fetchRolePowerCodes?: (roleId: number) => Promise<string[]>;
+  fetchRoleMenu: () => Promise<MenuTreeNode[]>;
   switchBusinessLine?: (businessLineId: number) => Promise<void>;
 }
 
@@ -182,16 +181,8 @@ async function fetchBusinessLines() {
   return await getBusinessApiProvider().fetchBusinessLines();
 }
 
-async function fetchRoleMenu(roleId: number) {
-  return await getBusinessApiProvider().fetchRoleMenu(roleId);
-}
-
-async function fetchRolePowerCodes(roleId: number): Promise<string[]> {
-  const provider = getBusinessApiProvider();
-  if (provider.fetchRolePowerCodes) {
-    return await provider.fetchRolePowerCodes(roleId);
-  }
-  return [];
+async function fetchRoleMenu() {
+  return await getBusinessApiProvider().fetchRoleMenu();
 }
 
 export const useBusinessStore = defineStore(
@@ -290,17 +281,7 @@ export const useBusinessStore = defineStore(
 
           if (defaultRole) {
             currentRoleId.value = defaultRole.id;
-            await ensureRoleMenus(defaultRole.id);
             updateUserRoles(defaultRole);
-
-            // 获取并更新权限码
-            try {
-              const powerCodes = await fetchRolePowerCodes(defaultRole.id);
-              accessStore.setAccessCodes(powerCodes);
-            } catch (error) {
-              console.error('获取权限码失败:', error);
-              accessStore.setAccessCodes([]);
-            }
           } else {
             currentRoleId.value = null;
             accessStore.setAccessCodes([]);
@@ -315,26 +296,21 @@ export const useBusinessStore = defineStore(
 
     async function ensureRoleMenus(roleId: number, force: boolean = false) {
       if (!roleId) {
-        // 如果没有角色ID，清空缓存并返回空数组
         roleMenuCache.value = {};
         return [];
       }
       if (!roleMenuCache.value[roleId] || force) {
-        // 调用 getRoleMenu 接口，直接返回菜单数组
-        const menus = await fetchRoleMenu(roleId);
+        const menus = await fetchRoleMenu();
 
-        // 确保 menus 是数组
         if (!Array.isArray(menus)) {
           console.error('getRoleMenu 返回的数据格式错误，期望数组:', menus);
           roleMenuCache.value[roleId] = [];
           return [];
         }
 
-        // 转换菜单数据
         const routeNodes = toRouteNodes(menus);
         roleMenuCache.value[roleId] = routeNodes;
       }
-      // 确保返回的是数组，即使缓存中有数据也要返回
       return roleMenuCache.value[roleId] ?? [];
     }
 
@@ -400,15 +376,14 @@ export const useBusinessStore = defineStore(
           null;
 
         if (role) {
-          await switchRole(role.id);
+          switchRole(role.id);
           // 切换角色后，需要重新生成路由和菜单
           // 标记需要重新生成，路由守卫会检测到并重新生成
           accessStore.setIsAccessChecked(false);
         } else {
           currentRoleId.value = null;
           updateUserRoles(null);
-          // 没有角色时，清空权限码、菜单和路由
-          accessStore.setAccessCodes([]);
+          // 没有角色时，清空菜单和路由
           accessStore.setAccessMenus([]);
           accessStore.setAccessRoutes([]);
           accessStore.setIsAccessChecked(false);
@@ -419,26 +394,13 @@ export const useBusinessStore = defineStore(
       }
     }
 
-    async function switchRole(id: number) {
+    function switchRole(id: number) {
       if (!id) {
         return;
       }
       currentRoleId.value = id;
-      // 强制刷新菜单，不使用缓存
-      const menus = await ensureRoleMenus(id, true);
       const role = availableRoles.value.find((item) => item.id === id) ?? null;
       updateUserRoles(role ?? null);
-
-      // 获取并更新权限码
-      try {
-        const powerCodes = await fetchRolePowerCodes(id);
-        accessStore.setAccessCodes(powerCodes);
-      } catch (error) {
-        console.error('获取权限码失败:', error);
-        accessStore.setAccessCodes([]);
-      }
-
-      return menus;
     }
 
     function getCurrentButtons() {
