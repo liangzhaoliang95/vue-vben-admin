@@ -17,6 +17,7 @@ import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import {
   deleteBuildAgent,
   getBuildAgentList,
+  removeSharedAgent,
   upgradeBuildAgent,
   updateBuildAgent,
 } from '#/api/deploy-tools/build-agent';
@@ -26,6 +27,7 @@ import { useColumns, useGridFormSchema } from './data';
 import DetailModal from './modules/detail-modal.vue';
 import EditModal from './modules/edit-modal.vue';
 import Form from './modules/form.vue';
+import SelectSharedModal from './modules/select-shared-modal.vue';
 import TokenDialog from './modules/token-dialog.vue';
 
 // 视图模式：grid | list
@@ -52,6 +54,7 @@ const formRef = ref<InstanceType<typeof Form>>();
 const tokenDialogRef = ref<InstanceType<typeof TokenDialog>>();
 const detailModalRef = ref<InstanceType<typeof DetailModal>>();
 const editModalRef = ref<InstanceType<typeof EditModal>>();
+const selectSharedModalRef = ref<InstanceType<typeof SelectSharedModal>>();
 
 const businessStore = useBusinessStore();
 
@@ -308,6 +311,31 @@ function onEdit(row: BuildAgentApi.BuildAgent) {
 }
 
 function onDelete(row: BuildAgentApi.BuildAgent) {
+  if (row.isShared) {
+    Modal.confirm({
+      cancelText: $t('common.cancel'),
+      content: $t('deploy.tools.buildAgent.removeSharedConfirmContent'),
+      okText: $t('deploy.tools.buildAgent.removeShared'),
+      okType: 'warning',
+      title: $t('deploy.tools.buildAgent.removeSharedConfirm'),
+      onOk: async () => {
+        try {
+          await removeSharedAgent(row.id);
+          message.success($t('deploy.tools.buildAgent.removeSharedSuccess'));
+          if (viewMode.value === 'list') {
+            gridApi.query();
+          } else {
+            loadAgentList();
+          }
+        } catch (error: any) {
+          message.error(
+            error.message || $t('deploy.tools.buildAgent.removeSharedFailed'),
+          );
+        }
+      },
+    });
+    return;
+  }
   Modal.confirm({
     cancelText: $t('common.cancel'),
     content: $t('deploy.tools.buildAgent.deleteConfirm', { name: row.name }),
@@ -340,6 +368,10 @@ function onDetail(row: BuildAgentApi.BuildAgent) {
 
 function onCreate() {
   formRef.value?.drawerApi.setData({}).open();
+}
+
+function onSelectShared() {
+  selectSharedModalRef.value?.open();
 }
 
 function onRefresh(token?: string) {
@@ -499,6 +531,7 @@ function usageColor(percent: number): string {
     <TokenDialog ref="tokenDialogRef" />
     <DetailModal ref="detailModalRef" :latest-version="latestVersion" />
     <EditModal ref="editModalRef" @success="onRefresh" />
+    <SelectSharedModal ref="selectSharedModalRef" @success="onRefresh" />
 
     <!-- Grid 卡片视图 -->
     <div v-if="isGridView">
@@ -519,6 +552,10 @@ function usageColor(percent: number): string {
           <Button type="primary" @click="onCreate">
             <Plus class="size-5" />
             {{ $t('common.create') }}
+          </Button>
+          <Button type="default" @click="onSelectShared">
+            <IconifyIcon icon="mdi:link-plus" class="mr-1 size-4" />
+            {{ $t('deploy.tools.buildAgent.selectShared') }}
           </Button>
           <!-- 视图切换 -->
           <div
@@ -758,6 +795,13 @@ function usageColor(percent: number): string {
               >
                 {{ $t('deploy.tools.buildAgent.sharedTag') }}
               </Tag>
+              <Tag
+                v-if="agent.isShared"
+                color="cyan"
+                class="agent-card__status-tag shrink-0"
+              >
+                {{ $t('deploy.tools.buildAgent.sharedToMeTagFull') }}
+              </Tag>
             </div>
 
             <!-- 信息区 + 资源使用 -->
@@ -946,6 +990,7 @@ function usageColor(percent: number): string {
               </Button>
               <Button
                 v-if="
+                  !agent.isShared &&
                   needsUpdate(agent.version) &&
                   (agent.status === 1 || agent.status === 2)
                 "
@@ -955,10 +1000,15 @@ function usageColor(percent: number): string {
               >
                 <IconifyIcon icon="mdi:arrow-up-bold" class="size-3.5" />
               </Button>
-              <Button v-if="agent.enabled" size="small" @click="onEdit(agent)">
+              <Button
+                v-if="!agent.isShared && agent.enabled"
+                size="small"
+                @click="onEdit(agent)"
+              >
                 <IconifyIcon icon="mdi:pencil" class="size-3.5" />
               </Button>
               <Button
+                v-if="!agent.isShared"
                 :type="agent.enabled ? 'default' : 'primary'"
                 size="small"
                 @click="handleToggleEnabled(agent)"
@@ -968,7 +1018,21 @@ function usageColor(percent: number): string {
                   class="size-3.5"
                 />
               </Button>
-              <Button danger size="small" @click="onDelete(agent)">
+              <Button
+                v-if="agent.isShared"
+                size="small"
+                type="default"
+                @click="onDelete(agent)"
+              >
+                <IconifyIcon icon="mdi:link-off" class="mr-1 size-3.5" />
+                {{ $t('deploy.tools.buildAgent.removeShared') }}
+              </Button>
+              <Button
+                v-if="!agent.isShared"
+                danger
+                size="small"
+                @click="onDelete(agent)"
+              >
                 <IconifyIcon icon="mdi:delete" class="size-3.5" />
               </Button>
             </div>
@@ -991,6 +1055,10 @@ function usageColor(percent: number): string {
         <Button type="primary" @click="onCreate">
           <Plus class="size-5" />
           {{ $t('common.create') }}
+        </Button>
+        <Button type="default" class="ml-2" @click="onSelectShared">
+          <IconifyIcon icon="mdi:link-plus" class="mr-1 size-4" />
+          {{ $t('deploy.tools.buildAgent.selectShared') }}
         </Button>
         <!-- 视图切换 -->
         <div

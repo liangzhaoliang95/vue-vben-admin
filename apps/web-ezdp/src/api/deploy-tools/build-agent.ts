@@ -42,6 +42,7 @@ export namespace BuildAgentApi {
     registeredAt: number | null;
     enabled: boolean;
     sharedEnabled: boolean; // 是否开启跨业务线共享
+    isShared?: boolean; // 是否是别人共享给我的
     tags: Record<string, string>;
     createdAt: number;
     updatedAt: number;
@@ -217,6 +218,34 @@ async function getBuildAgentStatsHistory(params: {
   );
 }
 
+/**
+ * 获取可勾选的共享 agent 列表
+ */
+async function getSharedAgentCandidates() {
+  return requestClient.post<BuildAgentApi.BuildAgent[]>(
+    '/buildAgent/sharedCandidates',
+    {},
+  );
+}
+
+/**
+ * 勾选共享 agent 作为本业务线的打包代理
+ *
+ * @param agentId 共享 Agent ID
+ */
+async function selectSharedAgent(agentId: string) {
+  return requestClient.post('/buildAgent/selectShared', { agentId });
+}
+
+/**
+ * 移除勾选的共享 agent
+ *
+ * @param agentId 共享 Agent ID
+ */
+async function removeSharedAgent(agentId: string) {
+  return requestClient.post('/buildAgent/removeShared', { agentId });
+}
+
 export {
   createBuildAgent,
   deleteBuildAgent,
@@ -224,6 +253,9 @@ export {
   getBuildAgentList,
   getBuildAgentStats,
   getBuildAgentStatsHistory,
+  getSharedAgentCandidates,
+  removeSharedAgent,
+  selectSharedAgent,
   upgradeBuildAgent,
   updateBuildAgent,
 };

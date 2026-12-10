@@ -123,7 +123,22 @@
       "disableConfirmContent": "禁用后此 Agent 将不再接收构建任务，确定要禁用吗？",
       "enableSuccess": "已启用",
       "disableSuccess": "已禁用",
-      "buildAgentId": "构建Agent"
+      "buildAgentId": "构建Agent",
+      "selectShared": "选择已有代理",
+      "selectSharedTitle": "选择共享构建代理",
+      "selectSharedDesc": "勾选一个其他业务线共享的 Agent 作为本业务线的打包代理。仅拥有使用权，可随时移除共享关系。",
+      "selectSharedEmpty": "暂无可勾选的共享代理",
+      "selectSharedOwner": "所属业务线",
+      "selectSharedConfirm": "确认勾选",
+      "selectSharedSuccess": "共享代理勾选成功",
+      "selectSharedFailed": "共享代理勾选失败",
+      "removeShared": "移除共享",
+      "removeSharedConfirm": "确认移除共享",
+      "removeSharedConfirmContent": "移除后本业务线将不再使用该共享代理执行构建任务，确定要移除吗？",
+      "removeSharedSuccess": "已移除共享代理",
+      "removeSharedFailed": "移除共享代理失败",
+      "sharedToMeTag": "共享",
+      "sharedToMeTagFull": "他人共享"
     },
     "deployAgent": {
       "title": "发布代理",

@@ -123,7 +123,22 @@
       "disableConfirmContent": "After disabling, this Agent will no longer receive build tasks. Are you sure?",
       "enableSuccess": "Enabled",
       "disableSuccess": "Disabled",
-      "buildAgentId": "Build Agent"
+      "buildAgentId": "Build Agent",
+      "selectShared": "Select Existing Agent",
+      "selectSharedTitle": "Select Shared Build Agent",
+      "selectSharedDesc": "Select an agent shared by another business line as the build agent for this business line. You only get usage rights and can remove the sharing at any time.",
+      "selectSharedEmpty": "No shared agents available",
+      "selectSharedOwner": "Owner Business Line",
+      "selectSharedConfirm": "Confirm Selection",
+      "selectSharedSuccess": "Shared agent selected",
+      "selectSharedFailed": "Failed to select shared agent",
+      "removeShared": "Remove Sharing",
+      "removeSharedConfirm": "Confirm Remove Sharing",
+      "removeSharedConfirmContent": "After removal, this business line will no longer use this shared agent for builds. Are you sure?",
+      "removeSharedSuccess": "Shared agent removed",
+      "removeSharedFailed": "Failed to remove shared agent",
+      "sharedToMeTag": "Shared",
+      "sharedToMeTagFull": "Shared by others"
     },
     "deployAgent": {
       "title": "Deploy Agent",
