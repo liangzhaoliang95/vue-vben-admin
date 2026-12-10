@@ -15,6 +15,13 @@ const emits = defineEmits(['success']);
 
 const agentId = ref<string>('');
 
+// 将 sharedEnabled/partialShared 转为 shareMode 值
+function getShareMode(data: BuildAgentApi.BuildAgent): string {
+  if (data.sharedEnabled) return 'global';
+  if (data.partialShared) return 'partial';
+  return 'none';
+}
+
 const [Form, formApi] = useVbenForm({
   schema: [
     {
@@ -47,8 +54,17 @@ const [Form, formApi] = useVbenForm({
       label: $t('deploy.tools.buildAgent.maxConcurrentTasks'),
     },
     {
-      component: 'Switch',
-      fieldName: 'sharedEnabled',
+      component: 'RadioGroup',
+      componentProps: {
+        options: [
+          { label: $t('deploy.tools.buildAgent.shareModeNone'), value: 'none' },
+          { label: $t('deploy.tools.buildAgent.shareModeGlobal'), value: 'global' },
+          { label: $t('deploy.tools.buildAgent.shareModePartial'), value: 'partial' },
+        ],
+        optionType: 'button',
+        buttonStyle: 'solid',
+      },
+      fieldName: 'shareMode',
       label: $t('deploy.tools.buildAgent.sharedEnabled'),
       help: $t('deploy.tools.buildAgent.sharedEnabledHelp'),
     },
@@ -63,11 +79,13 @@ const [Modal, modalApi] = useVbenModal({
     const values = await formApi.getValues();
     modalApi.lock();
     try {
+      const shareMode = values.shareMode ?? 'none';
       await updateBuildAgent(agentId.value, {
         name: values.name,
         description: values.description || '',
         maxConcurrentTasks: values.maxConcurrentTasks,
-        sharedEnabled: values.sharedEnabled ?? false,
+        sharedEnabled: shareMode === 'global',
+        partialShared: shareMode === 'partial',
       });
       message.success($t('common.updateSuccess'));
       emits('success');
@@ -87,7 +105,7 @@ const [Modal, modalApi] = useVbenModal({
           name: data.name,
           description: data.description,
           maxConcurrentTasks: data.maxConcurrentTasks,
-          sharedEnabled: data.sharedEnabled ?? false,
+          shareMode: getShareMode(data),
         });
       }
     }

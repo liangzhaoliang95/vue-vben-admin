@@ -796,6 +796,13 @@ function usageColor(percent: number): string {
                 {{ $t('deploy.tools.buildAgent.sharedTag') }}
               </Tag>
               <Tag
+                v-if="agent.partialShared"
+                color="orange"
+                class="agent-card__status-tag shrink-0"
+              >
+                {{ $t('deploy.tools.buildAgent.partialSharedTag') }}
+              </Tag>
+              <Tag
                 v-if="agent.isShared"
                 color="cyan"
                 class="agent-card__status-tag shrink-0"

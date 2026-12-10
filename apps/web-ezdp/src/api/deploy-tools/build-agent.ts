@@ -41,7 +41,8 @@ export namespace BuildAgentApi {
     lastHeartbeatAt: number | null;
     registeredAt: number | null;
     enabled: boolean;
-    sharedEnabled: boolean; // 是否开启跨业务线共享
+    sharedEnabled: boolean; // 全局共享（兜底agent）
+    partialShared: boolean; // 部分共享（仅指定业务线可用）
     isShared?: boolean; // 是否是别人共享给我的
     tags: Record<string, string>;
     createdAt: number;
@@ -61,28 +62,27 @@ export namespace BuildAgentApi {
     message: string;
     stdout?: string;
   }
-}
 
-export interface BuildAgentStats {
-  id: string;
-  agentId: string;
-  timestamp: number;
-  cpuUsage: number;
-  cpuCores: number;
-  cpuUsagePercent: number;
-  memTotal: number;
-  memUsed: number;
-  memUsedPct: number;
-  diskJson: string; // JSON 序列化的磁盘列表
-  netBytesSent: number;
-  netBytesRecv: number;
-  load1: number;
-  load5: number;
-  load15: number;
-  currentTasks: number;
-  maxConcurrent: number;
-  createdAt: number;
-}
+  export interface BuildAgentStats {
+    id: string;
+    agentId: string;
+    timestamp: number;
+    cpuUsage: number;
+    cpuCores: number;
+    cpuUsagePercent: number;
+    memTotal: number;
+    memUsed: number;
+    memUsedPct: number;
+    diskJson: string; // JSON 序列化的磁盘列表
+    netBytesSent: number;
+    netBytesRecv: number;
+    load1: number;
+    load5: number;
+    load15: number;
+    currentTasks: number;
+    maxConcurrent: number;
+    createdAt: number;
+  }
 
   // 磁盘分区信息
   export interface DiskInfo {
@@ -92,6 +92,7 @@ export interface BuildAgentStats {
     free: number;
     usedPercent: number;
   }
+}
 
 /**
  * 获取 Build Agent 列表数据
@@ -144,7 +145,7 @@ async function updateBuildAgent(
   data: Partial<
     Pick<
       BuildAgentApi.BuildAgent,
-      'description' | 'enabled' | 'maxConcurrentTasks' | 'name' | 'sharedEnabled' | 'tags'
+      'description' | 'enabled' | 'maxConcurrentTasks' | 'name' | 'partialShared' | 'sharedEnabled' | 'tags'
     >
   >,
 ) {
