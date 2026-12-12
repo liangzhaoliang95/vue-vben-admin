@@ -3,7 +3,7 @@
  * 管理全局 WebSocket 连接，所有业务共用一个连接
  */
 
-import { ref } from 'vue';
+import { ref, shallowRef } from 'vue';
 
 import { useAppConfig } from '@vben/hooks';
 import { useAccessStore } from '@vben/stores';
@@ -24,33 +24,31 @@ export interface WebSocketMessage {
 export type WebSocketMessageHandler = (message: WebSocketMessage) => void;
 
 interface Subscription {
-  id: string;
   handlers: Set<WebSocketMessageHandler>;
 }
 
 interface LogCache {
-  messages: WebSocketMessage[]; // 缓存的日志消息
-  maxSize: number; // 最大缓存数量
+  messages: WebSocketMessage[];
+  nextIndex: number;
 }
+
+const maxCachedLogs = 10_000;
 
 interface WebSocketConnection {
   ws: WebSocket;
-  subscriptions: Set<string>; // 订阅者 ID 集合
+  connectionTimeoutTimer: number;
   reconnectTimer: null | number;
   heartbeatTimer: null | number;
   heartbeatTimeoutTimer: null | number; // 心跳超时检测定时器
   reconnectAttempts: number;
-  currentReconnectDelay: number; // 当前重连延迟时间
   isConnected: boolean;
-  isReconnecting: boolean; // 是否正在重连中
   keepAliveTimer: null | number; // 保持连接定时器（当没有订阅者时延迟断开）
   connectingPromise: null | Promise<void>; // 正在连接中的 Promise
-  lastHeartbeatTime: number; // 上次心跳时间
 }
 
 export const useWebSocketStore = defineStore('websocket', () => {
   // 全局唯一连接
-  const connection = ref<null | WebSocketConnection>(null);
+  const connection = shallowRef<null | WebSocketConnection>(null);
 
   // 连接状态（独立的响应式状态，用于触发 UI 更新）
   const connectionStatus = ref(false);
@@ -62,10 +60,7 @@ export const useWebSocketStore = defineStore('websocket', () => {
   const reconnectCount = ref(0);
 
   // 订阅者：key 为订阅者 ID
-  const subscriptions = ref<Map<string, Subscription>>(new Map());
-
-  // 正在连接标记，用于防止重复连接
-  const isConnecting = ref(false);
+  const subscriptions = new Map<string, Subscription>();
 
   // 全局初始化标记，防止重复初始化
   let isGlobalInitialized = false;
@@ -91,12 +86,13 @@ export const useWebSocketStore = defineStore('websocket', () => {
   const globalLogViewerTitle = ref<string>('');
 
   // 日志缓存（按业务线ID存储）
-  const logCaches = ref<Map<number, LogCache>>(new Map());
+  const logCaches = new Map<number, LogCache>();
 
   // 重连配置
   const initialReconnectDelay = 3000; // 初始重连延迟 3秒
   const maxReconnectDelay = 30_000; // 最大重连延迟 30秒
   const reconnectDelayMultiplier = 2; // 重连延迟倍数
+  const connectionTimeout = 10_000;
   const heartbeatInterval = 10_000; // 心跳间隔 10秒
   const heartbeatTimeout = 60_000; // 心跳超时时间 60秒
   const keepAliveDelay = 5 * 60 * 1000; // 5分钟，没有订阅者时保持连接的时间
@@ -149,11 +145,10 @@ export const useWebSocketStore = defineStore('websocket', () => {
       // console.warn(`[WebSocket] 发送心跳: ${heartbeatStr}`);
       conn.ws.send(heartbeatStr);
 
-      // 记录心跳发送时间
-      conn.lastHeartbeatTime = Date.now();
-
       // 启动心跳超时检测
-      startHeartbeatTimeout(conn);
+      if (conn.heartbeatTimeoutTimer === null) {
+        startHeartbeatTimeout(conn);
+      }
     } else {
       console.warn(
         `[WebSocket] 无法发送心跳，连接状态: readyState=${conn.ws?.readyState}`,
@@ -167,9 +162,6 @@ export const useWebSocketStore = defineStore('websocket', () => {
    * 启动心跳超时检测
    */
   function startHeartbeatTimeout(conn: WebSocketConnection) {
-    // 清除旧的超时定时器
-    stopHeartbeatTimeout(conn);
-
     // 设置新的超时定时器
     conn.heartbeatTimeoutTimer = window.setTimeout(() => {
       console.warn(
@@ -200,8 +192,6 @@ export const useWebSocketStore = defineStore('websocket', () => {
 
     // 停止心跳
     stopHeartbeat(conn);
-    stopHeartbeatTimeout(conn);
-
     // 如果 WebSocket 还在连接状态，关闭它
     if (conn.ws && conn.ws.readyState !== WebSocket.CLOSED) {
       try {
@@ -223,6 +213,7 @@ export const useWebSocketStore = defineStore('websocket', () => {
     conn.heartbeatTimer = window.setInterval(() => {
       sendHeartbeat(conn);
     }, heartbeatInterval);
+    sendHeartbeat(conn);
   }
 
   /**
@@ -245,23 +236,15 @@ export const useWebSocketStore = defineStore('websocket', () => {
   ) {
     if (businessLineId === null) return;
 
-    // 获取或创建缓存
-    let cache = logCaches.value.get(businessLineId);
+    let cache = logCaches.get(businessLineId);
     if (!cache) {
-      cache = {
-        messages: [],
-        maxSize: 10_000, // 最多缓存10000条,与 xterm scrollback 一致
-      };
-      logCaches.value.set(businessLineId, cache);
+      cache = { messages: [], nextIndex: 0 };
+      logCaches.set(businessLineId, cache);
     }
 
-    // 添加消息到缓存
-    cache.messages.push(message);
-
-    // 如果超过最大数量，移除最早的消息
-    if (cache.messages.length > cache.maxSize) {
-      cache.messages.shift();
-    }
+    // 缓存满后直接覆盖最旧消息，避免为每条新日志移动整个数组。
+    cache.messages[cache.nextIndex] = message;
+    cache.nextIndex = (cache.nextIndex + 1) % maxCachedLogs;
   }
 
   /**
@@ -269,19 +252,19 @@ export const useWebSocketStore = defineStore('websocket', () => {
    */
   function getCachedLogs(businessLineId: null | number): WebSocketMessage[] {
     if (businessLineId === null) return [];
-    const cache = logCaches.value.get(businessLineId);
-    return cache ? [...cache.messages] : [];
+    const cache = logCaches.get(businessLineId);
+    if (!cache) return [];
+
+    const { messages, nextIndex } = cache;
+    if (messages.length < maxCachedLogs) return [...messages];
+    return [...messages.slice(nextIndex), ...messages.slice(0, nextIndex)];
   }
 
   /**
    * 清除指定业务线的日志缓存
    */
   function clearLogCache(businessLineId: null | number) {
-    if (businessLineId === null) return;
-    const cache = logCaches.value.get(businessLineId);
-    if (cache) {
-      cache.messages = [];
-    }
+    if (businessLineId !== null) logCaches.delete(businessLineId);
   }
 
   /**
@@ -306,338 +289,160 @@ export const useWebSocketStore = defineStore('websocket', () => {
         return;
       }
 
-      // 缓存日志消息（缓存 log、event 和 system 类型的消息）
       if (
         wsMessage.commandType === 'log' ||
-        wsMessage.commandType === 'event' ||
         wsMessage.commandType === 'system'
       ) {
         cacheLogMessage(currentBusinessLineId.value, wsMessage);
       }
 
       // 通知所有订阅者
-      conn.subscriptions.forEach((subscriptionId) => {
-        const subscription = subscriptions.value.get(subscriptionId);
-        if (subscription) {
-          subscription.handlers.forEach((handler) => {
-            try {
-              handler(wsMessage);
-            } catch (error) {
-              console.error('WebSocket 消息处理失败:', error);
-            }
-          });
+      for (const { handlers } of subscriptions.values()) {
+        for (const handler of handlers) {
+          try {
+            handler(wsMessage);
+          } catch (error) {
+            console.error('WebSocket 消息处理失败:', error);
+          }
         }
-      });
+      }
     } catch (error) {
       console.error('解析 WebSocket 消息失败:', error);
     }
   }
 
+  function hasSubscribers() {
+    return subscriptions.size > 0 || currentBusinessLineId.value !== null;
+  }
+
   /**
-   * 尝试重连（无限重连，使用指数退避策略）
+   * 有订阅时按指数退避重连。
    */
   function attemptReconnect(conn: WebSocketConnection) {
-    // 如果没有订阅者，不需要重连
-    if (conn.subscriptions.size === 0) {
-      console.warn('[WebSocket] 没有订阅者，取消重连');
+    if (
+      connection.value !== conn ||
+      conn.connectingPromise ||
+      conn.reconnectTimer
+    )
+      return;
+    if (!hasSubscribers()) {
       reconnectingStatus.value = false;
       return;
     }
 
-    // 如果已经在重连中，避免重复重连
-    if (conn.reconnectTimer) {
-      console.warn('[WebSocket] 已在重连中，跳过重复重连请求');
-      return;
-    }
-
-    // 增加重连次数
     conn.reconnectAttempts++;
     reconnectCount.value = conn.reconnectAttempts;
-
-    // 标记为正在重连
-    conn.isReconnecting = true;
     reconnectingStatus.value = true;
 
-    // 计算当前重连延迟（指数退避）
-    conn.currentReconnectDelay = Math.min(
+    const delay = Math.min(
       initialReconnectDelay *
         reconnectDelayMultiplier ** (conn.reconnectAttempts - 1),
       maxReconnectDelay,
     );
 
-    console.warn(
-      `[WebSocket] 将在 ${conn.currentReconnectDelay}ms 后尝试第 ${conn.reconnectAttempts} 次重连`,
-    );
-
-    // 设置重连定时器
     conn.reconnectTimer = window.setTimeout(() => {
       conn.reconnectTimer = null;
-      console.warn(`[WebSocket] 开始第 ${conn.reconnectAttempts} 次重连...`);
+      if (connection.value !== conn || !hasSubscribers()) return;
 
       connect().catch((error) => {
-        console.error(
-          `[WebSocket] 第 ${conn.reconnectAttempts} 次重连失败:`,
-          error,
-        );
-        // 重连失败，继续尝试下一次重连
-        const currentConn = connection.value;
-        if (currentConn) {
-          attemptReconnect(currentConn);
-        }
+        console.error('[WebSocket] 重连失败:', error);
+        attemptReconnect(conn);
       });
-    }, conn.currentReconnectDelay);
+    }, delay);
   }
 
-  /**
-   * 连接 WebSocket
-   */
+  function stopReconnect(conn: WebSocketConnection) {
+    if (conn.reconnectTimer) {
+      clearTimeout(conn.reconnectTimer);
+      conn.reconnectTimer = null;
+    }
+  }
+
   async function connect(): Promise<void> {
-    // 如果连接已存在且已连接，直接返回
-    const existingConn = connection.value;
+    const previousConn = connection.value;
     if (
-      existingConn &&
-      existingConn.isConnected &&
-      existingConn.ws &&
-      existingConn.ws.readyState === WebSocket.OPEN
-    ) {
-      // console.warn(`WebSocket 连接已存在且已连接，直接复用`);
+      previousConn?.isConnected &&
+      previousConn.ws.readyState === WebSocket.OPEN
+    )
       return;
-    }
+    if (previousConn?.connectingPromise) return previousConn.connectingPromise;
 
-    // 如果正在连接中，等待现有连接完成
-    if (isConnecting.value) {
-      // console.warn(`WebSocket 连接正在建立中，等待现有连接完成`);
-      // 等待连接完成，最多 5 秒
-      return new Promise<void>((resolve, reject) => {
-        const checkInterval = setInterval(() => {
-          const conn = connection.value;
-          if (
-            conn &&
-            conn.isConnected &&
-            conn.ws &&
-            conn.ws.readyState === WebSocket.OPEN
-          ) {
-            clearInterval(checkInterval);
-            clearTimeout(timeout);
-            resolve();
-          } else if (!isConnecting.value) {
-            // 不再连接中，可能失败了
-            clearInterval(checkInterval);
-            clearTimeout(timeout);
-            reject(new Error('连接已取消或失败'));
-          }
-        }, 100);
-        const timeout = setTimeout(() => {
-          clearInterval(checkInterval);
-          reject(new Error('等待连接超时'));
-        }, 5000);
-      });
-    }
-
-    // 如果连接正在建立中（通过 Promise 检查），等待现有连接完成
-    if (existingConn && existingConn.connectingPromise) {
-      // console.warn(
-      //   `WebSocket 连接正在建立中（通过 Promise 检测），等待现有连接完成`,
-      // );
-      return existingConn.connectingPromise;
-    }
-
-    // 如果连接对象存在且有 ws 但未连接，说明可能正在连接中，等待一下
-    if (existingConn && existingConn.ws && !existingConn.isConnected) {
-      const wsState = existingConn.ws.readyState;
-      if (wsState === WebSocket.CONNECTING) {
-        // console.warn(
-        //   `WebSocket 连接正在连接中（readyState=CONNECTING），等待连接完成`,
-        // );
-        // 等待连接完成，最多 5 秒
-        return new Promise<void>((resolve, reject) => {
-          const checkInterval = setInterval(() => {
-            const conn = connection.value;
-            if (!conn || !conn.ws) {
-              clearInterval(checkInterval);
-              clearTimeout(timeout);
-              reject(new Error('连接已断开'));
-              return;
-            }
-            if (conn.isConnected && conn.ws.readyState === WebSocket.OPEN) {
-              clearInterval(checkInterval);
-              clearTimeout(timeout);
-              resolve();
-            } else if (
-              conn.ws.readyState === WebSocket.CLOSED ||
-              conn.ws.readyState === WebSocket.CLOSING
-            ) {
-              clearInterval(checkInterval);
-              clearTimeout(timeout);
-              reject(new Error('连接已关闭'));
-            }
-          }, 100);
-          const timeout = setTimeout(() => {
-            clearInterval(checkInterval);
-            reject(new Error('等待连接超时'));
-          }, 5000);
-        });
-      }
-    }
-
-    // 如果连接存在但未连接且不在连接中，只清理旧的WebSocket连接
-    // 不要调用disconnect()，因为它会清除reconnectTimer，导致重连链条中断
-    if (existingConn) {
-      // console.warn(`WebSocket 连接存在但未连接，清理旧的WebSocket对象`);
-      stopHeartbeat(existingConn);
-      stopKeepAlive(existingConn);
-      if (existingConn.ws) {
-        try {
-          existingConn.ws.close();
-        } catch {
-          // 忽略关闭错误
-        }
-      }
-      // 不清空connection.value，保留订阅者信息和重连定时器
-      // 不清空reconnectTimer，保持重连链条
-    }
-
-    // 标记为正在连接中（立即设置，防止重复连接）
-    isConnecting.value = true;
-    // console.warn(`开始创建 WebSocket 连接`);
-
-    // 先创建一个占位 Promise，立即保存连接对象
-    // 这样可以确保其他调用能立即检测到正在连接中
-    let resolvePromise: (() => void) | null = null;
-    let rejectPromise: ((error: any) => void) | null = null;
-    const connectPromise = new Promise<void>((resolve, reject) => {
-      resolvePromise = resolve;
-      rejectPromise = reject;
+    const ws = new WebSocket(buildWebSocketURL());
+    let resolveConnection: () => void;
+    let rejectConnection: (error: unknown) => void;
+    const connectingPromise = new Promise<void>((resolve, reject) => {
+      resolveConnection = resolve;
+      rejectConnection = reject;
     });
 
-    // 创建 WebSocket 连接（buildWebSocketURL 可能因 token 未就绪而抛出）
-    let url: string;
-    try {
-      url = buildWebSocketURL();
-    } catch (error) {
-      isConnecting.value = false;
-      throw error;
-    }
-    const ws = new WebSocket(url);
-
-    // 创建或更新连接对象
-    // 如果已存在连接对象（重连场景），复用它的subscriptions和reconnectAttempts
-    // 这样可以保留订阅者信息，确保重连能够继续
-    const conn: WebSocketConnection = existingConn
-      ? {
-          ...existingConn, // 复用现有连接对象的信息
-          ws, // 使用新的WebSocket对象
-          connectingPromise: connectPromise,
-          isConnected: false,
-          // 保留：subscriptions, reconnectAttempts, currentReconnectDelay, isReconnecting
-        }
-      : {
-          // 首次连接，创建新对象
-          ws,
-          subscriptions: new Set(),
-          reconnectTimer: null,
-          heartbeatTimer: null,
-          heartbeatTimeoutTimer: null,
-          reconnectAttempts: 0,
-          currentReconnectDelay: initialReconnectDelay,
-          isConnected: false,
-          isReconnecting: false,
-          keepAliveTimer: null,
-          connectingPromise: connectPromise,
-          lastHeartbeatTime: 0,
-        };
-
-    // 立即保存连接对象，这样其他调用可以立即检测到正在连接中
+    const connectionTimeoutTimer = window.setTimeout(() => {
+      rejectConnection(new Error('WebSocket 连接超时'));
+      ws.close();
+    }, connectionTimeout);
+    const conn: WebSocketConnection = {
+      ws,
+      connectionTimeoutTimer,
+      reconnectTimer: null,
+      heartbeatTimer: null,
+      heartbeatTimeoutTimer: null,
+      reconnectAttempts: previousConn?.reconnectAttempts ?? 0,
+      isConnected: false,
+      keepAliveTimer: null,
+      connectingPromise,
+    };
     connection.value = conn;
 
-    // 设置 WebSocket 事件处理器
+    if (previousConn) {
+      clearTimeout(previousConn.connectionTimeoutTimer);
+      stopHeartbeat(previousConn);
+      stopKeepAlive(previousConn);
+      stopReconnect(previousConn);
+      previousConn.ws.close();
+    }
+
     ws.addEventListener('open', () => {
-      console.warn(`[WebSocket] 连接成功, readyState: ${ws.readyState}`);
+      clearTimeout(connectionTimeoutTimer);
+      if (connection.value !== conn) return;
+
       conn.isConnected = true;
-      conn.isReconnecting = false;
-      conn.connectingPromise = null; // 清除连接中的 Promise
-
-      // 重置重连相关状态
+      conn.connectingPromise = null;
       conn.reconnectAttempts = 0;
-      conn.currentReconnectDelay = initialReconnectDelay;
-
-      // 清除正在连接标记
-      isConnecting.value = false;
-
-      // 更新连接状态（触发响应式更新）
       connectionStatus.value = true;
       reconnectingStatus.value = false;
       reconnectCount.value = 0;
-
-      // 确保连接对象已保存
-      connection.value = conn;
-
-      // 立即发送初始心跳并启动定时器
-      sendHeartbeat(conn);
       startHeartbeat(conn);
-      console.warn(`[WebSocket] 连接已发送初始心跳`);
 
-      // 重连后自动恢复业务线订阅
-      if (currentBusinessLineId.value !== null) {
-        const businessLineId = currentBusinessLineId.value;
-        console.warn(`[WebSocket] 重连成功，恢复业务线订阅: ${businessLineId}`);
-        const subscribeMsg = ['subscribe', 0, { businessLineId }];
-        conn.ws.send(JSON.stringify(subscribeMsg));
-        console.warn('[WebSocket] 已重新发送业务线订阅消息:', subscribeMsg);
+      const businessLineId = currentBusinessLineId.value;
+      if (businessLineId !== null) {
+        send(['subscribe', 0, { businessLineId }]);
       }
 
-      if (resolvePromise) {
-        resolvePromise();
-      }
+      resolveConnection();
     });
 
     ws.addEventListener('message', (event) => {
-      // console.warn(`[WebSocket] 收到消息: ${event.data}`);
-      handleMessage(conn, event);
-    });
-
-    ws.addEventListener('error', (error) => {
-      console.error(`[WebSocket] 连接错误:`, error);
-      conn.connectingPromise = null; // 清除连接中的 Promise
-      // 清除正在连接标记
-      isConnecting.value = false;
-
-      // 不要在error事件中清理connection.value，让close事件处理重连
-      // 因为error事件后通常会触发close事件
-
-      if (rejectPromise) {
-        rejectPromise(error);
-      }
+      if (connection.value === conn) handleMessage(conn, event);
     });
 
     ws.addEventListener('close', () => {
-      console.warn(
-        `[WebSocket] 连接关闭 (订阅者数量: ${conn.subscriptions.size})`,
-      );
+      clearTimeout(connectionTimeoutTimer);
+      conn.connectingPromise = null;
+      rejectConnection(new Error('WebSocket 连接已关闭'));
+      if (connection.value !== conn) return;
+
       conn.isConnected = false;
-      conn.connectingPromise = null; // 清除连接中的 Promise
-      // 清除正在连接标记
-      isConnecting.value = false;
-      // 更新连接状态（触发响应式更新）
       connectionStatus.value = false;
       stopHeartbeat(conn);
       stopKeepAlive(conn);
 
-      // 如果还有订阅者，尝试重连
-      if (conn.subscriptions.size > 0) {
-        console.warn(
-          `[WebSocket] 有 ${conn.subscriptions.size} 个订阅者，开始重连流程`,
-        );
+      if (hasSubscribers()) {
         attemptReconnect(conn);
       } else {
-        console.warn('[WebSocket] 没有订阅者，不重连，清理连接对象');
-        // 没有订阅者了，清理连接
-        reconnectingStatus.value = false;
-        connection.value = null;
+        disconnect();
       }
     });
 
-    return connectPromise;
+    return connectingPromise;
   }
 
   /**
@@ -651,177 +456,75 @@ export const useWebSocketStore = defineStore('websocket', () => {
   }
 
   /**
-   * 开始保持连接定时器（延迟断开）
+   * 最后一个订阅移除后延迟断开。
    */
   function startKeepAlive(conn: WebSocketConnection) {
     stopKeepAlive(conn);
+    stopReconnect(conn);
+    reconnectingStatus.value = false;
     conn.keepAliveTimer = window.setTimeout(() => {
-      // 如果还是没有订阅者，才真正断开
-      if (conn.subscriptions.size === 0) {
-        disconnect();
-      }
+      if (connection.value === conn && !hasSubscribers()) disconnect();
     }, keepAliveDelay);
   }
 
-  /**
-   * 断开连接
-   */
   function disconnect() {
     const conn = connection.value;
-    if (conn) {
-      stopHeartbeat(conn);
-      stopKeepAlive(conn);
-      if (conn.reconnectTimer) {
-        clearTimeout(conn.reconnectTimer);
-        conn.reconnectTimer = null;
-      }
-      if (conn.ws) {
-        conn.ws.close();
-      }
-      connection.value = null;
-    }
+    connection.value = null;
+    connectionStatus.value = false;
+    reconnectingStatus.value = false;
+    reconnectCount.value = 0;
+    if (!conn) return;
+
+    clearTimeout(conn.connectionTimeoutTimer);
+    stopHeartbeat(conn);
+    stopKeepAlive(conn);
+    stopReconnect(conn);
+    conn.ws.close();
   }
 
-  /**
-   * 订阅消息
-   * @param subscriptionId 订阅者 ID（唯一标识）
-   * @param handler 消息处理器
-   * @returns 取消订阅的函数
-   *
-   * 注意：后续不同任务的日志下发使用订阅机制实现，此处先不实现具体订阅逻辑
-   */
   async function subscribe(
     subscriptionId: string,
     handler: WebSocketMessageHandler,
   ): Promise<() => void> {
-    // 创建或获取订阅
-    let subscription = subscriptions.value.get(subscriptionId);
+    let subscription = subscriptions.get(subscriptionId);
     if (!subscription) {
-      subscription = {
-        id: subscriptionId,
-        handlers: new Set(),
-      };
-      subscriptions.value.set(subscriptionId, subscription);
+      subscription = { handlers: new Set() };
+      subscriptions.set(subscriptionId, subscription);
     }
-
-    // 添加处理器
     subscription.handlers.add(handler);
 
-    // 确保连接已建立
-    let conn = connection.value;
-
-    // 检查连接状态：如果连接不存在、未连接、或者正在连接中，都需要等待连接完成
-    if (!conn) {
-      // 连接不存在，创建新连接
-      try {
-        await connect();
-        conn = connection.value;
-      } catch (error) {
-        console.error('WebSocket 连接失败:', error);
-        throw error;
+    const dispose = () => {
+      if (subscriptions.get(subscriptionId) === subscription) {
+        unsubscribe(subscriptionId, handler);
       }
-    } else if (conn.connectingPromise) {
-      // 连接正在建立中，等待现有连接完成
-      try {
-        await conn.connectingPromise;
-        // 等待完成后重新获取连接对象（状态可能已更新）
-        conn = connection.value;
-      } catch (error) {
-        console.error('WebSocket 连接失败:', error);
-        throw error;
-      }
-    } else if (
-      !conn.isConnected ||
-      !conn.ws ||
-      conn.ws.readyState !== WebSocket.OPEN
-    ) {
-      // 连接存在但未连接成功，重新连接
-      try {
-        await connect();
-        conn = connection.value;
-      } catch (error) {
-        console.error('WebSocket 连接失败:', error);
-        throw error;
-      }
-    }
-
-    // 再次确认连接状态（双重检查）
-    conn = connection.value;
-    if (
-      !conn ||
-      !conn.isConnected ||
-      !conn.ws ||
-      conn.ws.readyState !== WebSocket.OPEN
-    ) {
-      console.warn(`WebSocket 连接状态异常，尝试重新连接`);
-      try {
-        await connect();
-        conn = connection.value;
-      } catch (error) {
-        console.error('WebSocket 连接失败:', error);
-        throw error;
-      }
-    }
-
-    // 将订阅者添加到连接
-    const updatedConn = connection.value;
-    if (updatedConn) {
-      updatedConn.subscriptions.add(subscriptionId);
-      // 如果有新的订阅者，停止保持连接定时器（不再需要延迟断开）
-      stopKeepAlive(updatedConn);
-    }
-
-    // 返回取消订阅的函数
-    return () => {
-      unsubscribe(subscriptionId, handler);
     };
+
+    try {
+      await connect();
+      const conn = connection.value;
+      if (conn && hasSubscribers()) stopKeepAlive(conn);
+      return dispose;
+    } catch (error) {
+      dispose();
+      throw error;
+    }
   }
 
-  /**
-   * 取消订阅
-   */
   function unsubscribe(
     subscriptionId: string,
     handler?: WebSocketMessageHandler,
   ) {
-    const subscription = subscriptions.value.get(subscriptionId);
-    if (!subscription) {
-      return;
-    }
+    const subscription = subscriptions.get(subscriptionId);
+    if (!subscription) return;
 
     if (handler) {
-      // 只移除指定的处理器
       subscription.handlers.delete(handler);
-      if (subscription.handlers.size === 0) {
-        // 没有处理器了，移除订阅
-        subscriptions.value.delete(subscriptionId);
-
-        // 检查连接是否还有订阅者
-        const conn = connection.value;
-        if (conn) {
-          conn.subscriptions.delete(subscriptionId);
-
-          // 如果没有订阅者了，启动保持连接定时器（延迟断开）
-          if (conn.subscriptions.size === 0) {
-            startKeepAlive(conn);
-          }
-        }
-      }
-    } else {
-      // 移除所有处理器
-      subscriptions.value.delete(subscriptionId);
-
-      // 检查连接是否还有订阅者
-      const conn = connection.value;
-      if (conn) {
-        conn.subscriptions.delete(subscriptionId);
-
-        // 如果没有订阅者了，启动保持连接定时器（延迟断开）
-        if (conn.subscriptions.size === 0) {
-          startKeepAlive(conn);
-        }
-      }
+      if (subscription.handlers.size > 0) return;
     }
+
+    subscriptions.delete(subscriptionId);
+    const conn = connection.value;
+    if (conn && !hasSubscribers()) startKeepAlive(conn);
   }
 
   /**
@@ -842,38 +545,22 @@ export const useWebSocketStore = defineStore('websocket', () => {
   }
 
   /**
-   * 断开所有连接（用于登出时清理）
+   * 登出时停止连接并释放当前会话的数据。
    */
   function disconnectAll() {
-    const conn = connection.value;
-    if (conn) {
-      stopHeartbeat(conn);
-      if (conn.reconnectTimer) {
-        clearTimeout(conn.reconnectTimer);
-      }
-      if (conn.ws) {
-        conn.ws.close();
-      }
-    }
-    connection.value = null;
-    subscriptions.value.clear();
+    disconnect();
+    subscriptions.clear();
+    logCaches.clear();
+    currentBusinessLineId.value = null;
+    subscribedLogTypes.value = { build: false, deploy: false, release: false };
+    closeGlobalLogViewer();
+    isGlobalInitialized = false;
   }
 
-  /**
-   * 初始化全局 WebSocket 连接
-   * 应用启动时自动建立连接
-   */
   function initGlobalWebSocket() {
-    // 防止重复初始化
-    if (isGlobalInitialized) {
-      // console.warn('[WebSocket] 全局初始化已执行，跳过重复初始化');
-      return;
-    }
+    if (isGlobalInitialized || !useAccessStore().accessToken) return;
 
     isGlobalInitialized = true;
-    // console.warn('[WebSocket] 开始全局初始化');
-
-    // 立即建立连接
     connect().catch((error) => {
       console.error('全局 WebSocket 连接失败:', error);
     });
@@ -931,25 +618,11 @@ export const useWebSocketStore = defineStore('websocket', () => {
    * 根据菜单权限订阅对应的日志类型
    */
   async function subscribeBusinessLine(businessLineId: number) {
-    // console.warn(`[WebSocket] 订阅业务线: ${businessLineId}`);
+    const previousBusinessLineId = currentBusinessLineId.value;
+    if (previousBusinessLineId === businessLineId) return connect();
 
-    // 如果已订阅相同业务线，直接返回
-    if (currentBusinessLineId.value === businessLineId) {
-      // console.warn(`[WebSocket] 已订阅该业务线，跳过: ${businessLineId}`);
-      return;
-    }
-
-    // 确保连接已建立
-    const conn = connection.value;
-    if (
-      !conn ||
-      !conn.isConnected ||
-      !conn.ws ||
-      conn.ws.readyState !== WebSocket.OPEN
-    ) {
-      // console.warn(`[WebSocket] 连接未建立，先建立连接`);
-      await connect();
-    }
+    // 日志帧没有业务线 ID，换连接才能隔离旧业务线已排队的历史日志。
+    if (previousBusinessLineId !== null && isConnected()) disconnect();
 
     // 检查菜单权限，确定订阅哪些日志类型
     const hasBuildPermission = hasMenuPermission(
@@ -994,80 +667,31 @@ export const useWebSocketStore = defineStore('websocket', () => {
       `[WebSocket] 订阅业务线 ${businessLineId}，日志类型：${logTypesText.join('、') || '无'}`,
     );
 
-    // 发送订阅消息（使用数组格式：["subscribe", 0, {businessLineId: 2}]）
-    const subscribeMsg = ['subscribe', 0, { businessLineId }];
-
-    const messageConn = connection.value;
-    if (
-      messageConn &&
-      messageConn.ws &&
-      messageConn.ws.readyState === WebSocket.OPEN
-    ) {
-      const msgStr = JSON.stringify(subscribeMsg);
-      messageConn.ws.send(msgStr);
-      // console.warn('[WebSocket] 发送订阅消息:', subscribeMsg);
-    }
-
-    // 更新当前订阅的业务线ID
     currentBusinessLineId.value = businessLineId;
 
-    // 添加业务线订阅标记到连接对象，确保断开后会重连
-    const finalConn = connection.value;
-    if (finalConn) {
-      // 使用特殊的订阅ID标记业务线订阅
-      const businessLineSubscriptionId = `businessline_${businessLineId}`;
-      finalConn.subscriptions.add(businessLineSubscriptionId);
-      console.warn(
-        `[WebSocket] 已添加业务线订阅标记 (订阅者数: ${finalConn.subscriptions.size})`,
-      );
-    }
-
-    // 如果日志查看器已打开且处于等待状态，更新 subscriptionId
-    if (
-      showGlobalLogViewer.value &&
-      globalLogViewerSubscriptionId.value === 'pending'
-    ) {
+    if (showGlobalLogViewer.value) {
       globalLogViewerSubscriptionId.value = String(businessLineId);
     }
 
-    // console.warn(`[WebSocket] 订阅业务线成功: ${businessLineId}`);
+    const conn = connection.value;
+    if (conn?.isConnected && conn.ws.readyState === WebSocket.OPEN) {
+      send(['subscribe', 0, { businessLineId }]);
+      stopKeepAlive(conn);
+    } else {
+      await connect();
+    }
   }
 
-  /**
-   * 取消订阅当前业务线
-   */
   function unsubscribeBusinessLine() {
-    if (currentBusinessLineId.value === null) {
-      return;
-    }
-
-    // console.warn(`[WebSocket] 取消订阅业务线: ${currentBusinessLineId.value}`);
-
-    // 发送取消订阅消息（使用数组格式：["unsubscribe", 0, {businessLineId: 2}]）
-    const unsubscribeMsg = [
-      'unsubscribe',
-      0,
-      { businessLineId: currentBusinessLineId.value },
-    ];
+    const businessLineId = currentBusinessLineId.value;
+    if (businessLineId === null) return;
 
     const conn = connection.value;
-    if (conn && conn.ws && conn.ws.readyState === WebSocket.OPEN) {
-      const msgStr = JSON.stringify(unsubscribeMsg);
-      conn.ws.send(msgStr);
-      // console.warn('[WebSocket] 发送取消订阅消息:', unsubscribeMsg);
+    if (conn?.ws.readyState === WebSocket.OPEN) {
+      send(['unsubscribe', 0, { businessLineId }]);
     }
-
-    // 移除业务线订阅标记
-    if (conn) {
-      const businessLineSubscriptionId = `businessline_${currentBusinessLineId.value}`;
-      conn.subscriptions.delete(businessLineSubscriptionId);
-      console.warn(
-        `[WebSocket] 已移除业务线订阅标记 (订阅者数: ${conn.subscriptions.size})`,
-      );
-    }
-
-    // 清除当前订阅
     currentBusinessLineId.value = null;
+    if (conn && !hasSubscribers()) startKeepAlive(conn);
   }
 
   /**

@@ -1,18 +1,26 @@
 <script setup lang="ts">
 import type { WebSocketMessage } from '#/store/websocket';
 
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue';
 
+import { useDevicePixelRatio } from '@vueuse/core';
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
+import { Terminal } from '@xterm/xterm';
 import { Button, Checkbox, Input, Select, Space, Switch } from 'ant-design-vue';
-import { Terminal } from 'xterm';
 
 import { $t } from '#/locales';
 import { useWebSocketStore } from '#/store/websocket';
 
-import 'xterm/css/xterm.css';
+import '@xterm/xterm/css/xterm.css';
 
 interface Props {
   subscriptionId: string;
@@ -44,10 +52,14 @@ const LOG_FIELDS = [
 
 const terminalRef = ref<HTMLDivElement>();
 const searchInputRef = ref<InstanceType<typeof Input>>();
+const { pixelRatio } = useDevicePixelRatio();
 let terminal: null | Terminal = null;
 let fitAddon: FitAddon | null = null;
 let searchAddon: null | SearchAddon = null;
-let unsubscribe: (() => void) | null = null;
+const subscriptionId = props.subscriptionId;
+const maxPendingLines = 200;
+let pendingLines: string[] = [];
+let writeFrame: number | undefined;
 let hasOnlyWaitingMessage = true;
 let resizeObserver: null | ResizeObserver = null;
 let wheelHandler: ((e: WheelEvent) => void) | null = null;
@@ -114,11 +126,6 @@ const LEVEL_COLORS: Record<LogLevel, string> = {
   ERROR: '\u001B[31m', // Red
   SUCCESS: '\u001B[92m', // Bright Green
 };
-
-// 来源颜色映射（统一使用深蓝色）
-function getLogFromColor(logFrom: string): string {
-  return '\u001B[94m'; // Bright Blue - 统一颜色
-}
 
 // 主题定义
 const TERMINAL_THEMES = {
@@ -402,7 +409,14 @@ watch(selectedTheme, (newTheme) => {
   }
 });
 
+watch(pixelRatio, (ratio) => {
+  if (!terminal) return;
+  terminal.options.letterSpacing = ratio;
+  fitAddon?.fit();
+});
+
 const RESET_COLOR = '\u001B[0m';
+const CLEAR_TERMINAL = '\u001B[2J\u001B[3J\u001B[H';
 
 onMounted(async () => {
   if (!terminalRef.value) return;
@@ -414,6 +428,10 @@ onMounted(async () => {
       '"JetBrainsMono Nerd Font", Menlo, Monaco, "Courier New", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", monospace',
     fontWeight: '500',
     fontWeightBold: '700',
+    // xterm 5.5 按设备像素计算字距，保留原来的 1 CSS 像素间距。
+    letterSpacing: pixelRatio.value,
+    // 补回 14px 字体从 DOM 测量切换到 Canvas 测量时少算的 1px 行高。
+    lineHeight: 17 / 16,
     cursorBlink: true,
     cursorStyle: 'block',
     scrollback: 10_000,
@@ -457,33 +475,10 @@ onMounted(async () => {
   };
   terminalRef.value.addEventListener('wheel', wheelHandler, { passive: true });
 
-  // 清除 terminal 内容
-  terminal.clear();
-  totalLines.value = 0;
+  reRenderLogs();
 
-  // 加载缓存的历史日志
-  const cachedLogs = wsStore.getCachedLogs(wsStore.currentBusinessLineId);
-  if (cachedLogs && cachedLogs.length > 0) {
-    hasOnlyWaitingMessage = false;
-    cachedLogs.forEach((message) => {
-      renderLogMessage(message);
-    });
-    if (autoScroll.value) {
-      terminal.scrollToBottom();
-    }
-  } else {
-    hasOnlyWaitingMessage = true;
-    terminal.writeln(
-      `\u001B[90m${$t(
-        'deploy.packageDeployManagement.projectPackage.logViewer.waitingForData',
-      )}\u001B[0m`,
-    );
-  }
-
-  // 订阅 WebSocket 消息
   try {
-    unsubscribe = await wsStore.subscribe(props.subscriptionId, handleMessage);
-    isConnected.value = wsStore.isConnected();
+    await wsStore.subscribe(subscriptionId, handleMessage);
   } catch (error) {
     console.error('订阅 WebSocket 消息失败:', error);
   }
@@ -501,14 +496,14 @@ onBeforeUnmount(() => {
     wheelHandler = null;
   }
 
-  if (unsubscribe) {
-    unsubscribe();
-    unsubscribe = null;
-  }
+  wsStore.unsubscribe(subscriptionId, handleMessage);
+  clearPendingLines();
 
-  if (terminal) {
-    terminal.dispose();
-    terminal = null;
+  const closingTerminal = terminal;
+  terminal = null;
+  if (closingTerminal) {
+    // xterm 会异步初始化滚动区域，等它读完渲染尺寸再销毁终端。
+    window.setTimeout(() => closingTerminal.dispose(), 0);
   }
 });
 
@@ -551,9 +546,7 @@ function shouldShowLog(data: any): boolean {
 /**
  * 渲染结构化日志
  */
-function renderStructuredLog(data: any) {
-  if (!terminal) return;
-
+function formatStructuredLog(data: any) {
   // 检查是否应该显示
   if (!shouldShowLog(data)) {
     return;
@@ -576,8 +569,7 @@ function renderStructuredLog(data: any) {
 
   // 来源（带颜色）
   if (visibleFields.value.includes('logFrom') && data.logFrom) {
-    const color = getLogFromColor(data.logFrom);
-    parts.push(`${color}[${data.logFrom}]${RESET_COLOR}`);
+    parts.push(`\u001B[94m[${data.logFrom}]${RESET_COLOR}`);
   }
 
   // 项目名称
@@ -604,70 +596,59 @@ function renderStructuredLog(data: any) {
     // 如果消息为空但有其他字段，不添加消息部分，但仍然渲染这一行
   }
 
-  // 拼接所有部分（用空格分隔）
-  // 即使 parts 为空（空消息且所有字段都隐藏），也渲染一个空行
-  terminal.writeln(parts.join(' '));
-  totalLines.value++;
+  return parts.join(' ');
 }
 
 /**
- * 渲染旧版日志（兼容）
+ * 格式化终端可显示的日志，兼容旧版日志内容。
  */
-function renderLegacyLog(content: string) {
-  if (!terminal) return;
-  terminal.writeln(content);
-  totalLines.value++;
-}
-
-/**
- * 渲染日志消息到终端
- */
-function renderLogMessage(message: WebSocketMessage) {
-  if (!terminal) return;
-
-  // 处理系统消息
+function formatLogMessage(message: WebSocketMessage): string | undefined {
   if (message.commandType === 'system') {
-    const systemMessage = message.data?.message || '';
-    terminal.writeln(`\u001B[33m${systemMessage}\u001B[0m`);
-    totalLines.value++;
+    return `\u001B[33m${message.data?.message || ''}\u001B[0m`;
+  }
+  if (message.commandType !== 'log') return;
+  if (props.taskType !== undefined && message.commandId !== props.taskType)
     return;
+
+  const data = message.data;
+  if (!data) return;
+  return data.timestamp && data.level
+    ? formatStructuredLog(data)
+    : data.content || undefined;
+}
+
+function clearPendingLines() {
+  if (writeFrame !== undefined) {
+    cancelAnimationFrame(writeFrame);
+    writeFrame = undefined;
   }
+  pendingLines = [];
+}
 
-  if (message.commandType === 'log') {
-    // taskType 过滤
-    if (props.taskType !== undefined && message.commandId !== props.taskType) {
-      return;
-    }
+function flushPendingLines() {
+  const lines = pendingLines;
+  clearPendingLines();
+  if (!terminal || lines.length === 0) return;
 
-    const data = message.data;
-    if (!data) return;
-
-    // 优先使用新的结构化日志格式（允许空消息用于空行）
-    if (data.timestamp && data.level) {
-      renderStructuredLog(data);
-    } else if (data.content) {
-      // 兼容旧版本
-      renderLegacyLog(data.content);
-    }
-  }
+  const prefix = hasOnlyWaitingMessage ? CLEAR_TERMINAL : '';
+  hasOnlyWaitingMessage = false;
+  totalLines.value += lines.length;
+  terminal.write(`${prefix}${lines.join('\r\n')}\r\n`, () => {
+    if (autoScroll.value && !isReRendering) terminal?.scrollToBottom();
+  });
 }
 
 function handleMessage(message: WebSocketMessage) {
   if (!terminal) return;
+  const line = formatLogMessage(message);
+  if (line === undefined) return;
 
-  // 清除等待提示
-  if (hasOnlyWaitingMessage) {
-    terminal.clear();
-    hasOnlyWaitingMessage = false;
-    totalLines.value = 0;
-  }
-
-  // 渲染日志消息
-  renderLogMessage(message);
-
-  // 自动滚动
-  if (autoScroll.value) {
-    terminal.scrollToBottom();
+  pendingLines.push(line);
+  // 后台标签页可能暂停动画帧，达到上限时也要写入，避免待写队列持续增长。
+  if (pendingLines.length >= maxPendingLines) {
+    flushPendingLines();
+  } else if (writeFrame === undefined) {
+    writeFrame = requestAnimationFrame(flushPendingLines);
   }
 }
 
@@ -676,17 +657,8 @@ function handleClose() {
 }
 
 function clearLog() {
-  if (terminal) {
-    terminal.clear();
-    totalLines.value = 0;
-    hasOnlyWaitingMessage = true;
-    terminal.writeln(
-      `\u001B[90m${$t(
-        'deploy.packageDeployManagement.projectPackage.logViewer.waitingForData',
-      )}\u001B[0m`,
-    );
-    wsStore.clearLogCache(wsStore.currentBusinessLineId);
-  }
+  wsStore.clearLogCache(wsStore.currentBusinessLineId);
+  reRenderLogs();
 }
 
 function toggleAutoScroll(checked: boolean | string | number) {
@@ -764,64 +736,43 @@ function searchPrev() {
 }
 
 let isReRendering = false;
+let renderVersion = 0;
 
 /**
- * 重新渲染所有日志（应用过滤器），渲染完后恢复滚动位置
+ * 重新渲染缓存日志，等待终端处理完毕后恢复滚动位置。
  */
 function reRenderLogs() {
   if (!terminal) return;
 
-  // 渲染前快照滚动状态
-  // terminal.clear() 会触发 onScroll（viewportY===baseY===0），必须先快照再 clear
-  const viewportY = terminal.buffer.active.viewportY;
-  const baseY = terminal.buffer.active.baseY;
-  const isAtBottom = viewportY >= baseY;
-  const wasAutoScroll = autoScroll.value;
+  const { baseY, viewportY } = terminal.buffer.active;
   const distanceFromBottom = baseY - viewportY;
+  const cachedLogs = wsStore.getCachedLogs(wsStore.currentBusinessLineId);
+  const lines: string[] = [];
+  for (const message of cachedLogs) {
+    const line = formatLogMessage(message);
+    if (line !== undefined) lines.push(line);
+  }
+
+  clearPendingLines();
+  totalLines.value = lines.length;
+  hasOnlyWaitingMessage = lines.length === 0;
+  const content = hasOnlyWaitingMessage
+    ? `\u001B[90m${$t(
+        'deploy.packageDeployManagement.projectPackage.logViewer.waitingForData',
+      )}\u001B[0m`
+    : lines.join('\r\n');
 
   isReRendering = true;
-  terminal.clear();
-  totalLines.value = 0;
-  isReRendering = false;
-
-  const cachedLogs = wsStore.getCachedLogs(wsStore.currentBusinessLineId);
-  if (!cachedLogs || cachedLogs.length === 0) return;
-
-  // 把最后一条日志单独拿出来，利用 writeln 的 callback 确认 xterm parser 处理完毕后再恢复位置
-  const restLogs = cachedLogs.slice(0, -1);
-  const lastLog = cachedLogs[cachedLogs.length - 1];
-
-  restLogs.forEach((message) => {
-    renderLogMessage(message);
-  });
-
-  // 临时 patch terminal.writeln 以拦截最后一行的 callback
-  const origWriteln = terminal.writeln.bind(terminal);
-  let callbackFired = false;
-
-  const restoreScroll = () => {
-    if (callbackFired || !terminal) return;
-    callbackFired = true;
-    if (isAtBottom || wasAutoScroll) {
+  const version = ++renderVersion;
+  terminal.write(`${CLEAR_TERMINAL}${content}\r\n`, () => {
+    if (!terminal || version !== renderVersion) return;
+    if (distanceFromBottom <= 0 || autoScroll.value) {
       terminal.scrollToBottom();
     } else {
       const newBaseY = terminal.buffer.active.baseY;
-      const targetViewportY = Math.max(0, newBaseY - distanceFromBottom);
-      terminal.scrollToLine(targetViewportY);
+      terminal.scrollToLine(Math.max(0, newBaseY - distanceFromBottom));
     }
-  };
-
-  // 渲染最后一条，回调里恢复位置
-  // renderLogMessage 内部调用 terminal.writeln，这里直接在最后写一个空串触发 callback
-  renderLogMessage(lastLog);
-  terminal.write('', () => {
-    if (!terminal) return;
-    // parser 处理完，但 xterm 渲染在下一个 RAF 才完成，再多等一帧确保 viewport 稳定
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        restoreScroll();
-      });
-    });
+    isReRendering = false;
   });
 }
 
@@ -839,7 +790,7 @@ watch(searchKeyword, () => {
 });
 
 // 监听过滤器变化，重新渲染
-watch([levelFilters, visibleFields], reRenderLogs, {
+watch([levelFilters, visibleFields, () => props.taskType], reRenderLogs, {
   deep: true,
 });
 </script>
@@ -1196,8 +1147,6 @@ watch([levelFilters, visibleFields], reRenderLogs, {
   font-family:
     'JetBrainsMono Nerd Font', Menlo, Monaco, 'Courier New', 'PingFang SC',
     'Microsoft YaHei', 'Noto Sans SC', monospace;
-  line-height: 1.8;
-  letter-spacing: 1px;
 }
 
 :deep(.xterm-viewport) {

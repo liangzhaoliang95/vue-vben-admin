@@ -27,15 +27,15 @@
 
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue';
-import { Terminal } from 'xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { SearchAddon } from '@xterm/addon-search';
+import { Terminal } from '@xterm/xterm';
 import { message } from 'ant-design-vue';
 import { useAppConfig } from '@vben/hooks';
 import { useAccessStore } from '@vben/stores';
 import { $t } from '#/locales';
-import 'xterm/css/xterm.css';
+import '@xterm/xterm/css/xterm.css';
 
 interface Props {
   serverId: string;
@@ -55,6 +55,7 @@ const connected = ref(false);
 
 let terminal: Terminal | null = null;
 let fitAddon: FitAddon | null = null;
+let resizeObserver: ResizeObserver | null = null;
 let ws: WebSocket | null = null;
 let sessionId: string | null = null;
 let heartbeatTimer: number | null = null;
@@ -108,7 +109,7 @@ const initTerminal = () => {
   fitAddon.fit();
 
   // 监听窗口大小变化
-  const resizeObserver = new ResizeObserver(() => {
+  resizeObserver = new ResizeObserver(() => {
     if (fitAddon) {
       fitAddon.fit();
       // 发送窗口大小调整消息
@@ -307,13 +308,23 @@ const handleClose = () => {
 // 清理资源
 const cleanup = () => {
   stopHeartbeat();
+  resizeObserver?.disconnect();
+  resizeObserver = null;
   if (ws) {
+    ws.onopen = null;
+    ws.onmessage = null;
+    ws.onerror = null;
+    ws.onclose = null;
     ws.close();
     ws = null;
   }
-  if (terminal) {
-    terminal.dispose();
-    terminal = null;
+  const closingTerminal = terminal;
+  terminal = null;
+  fitAddon = null;
+  if (closingTerminal) {
+    closingTerminal.element?.remove();
+    // 等 xterm 完成滚动区域初始化后再销毁，避免读到已销毁的渲染器。
+    window.setTimeout(() => closingTerminal.dispose(), 0);
   }
   sessionId = null;
   reconnectAttempts = 0;

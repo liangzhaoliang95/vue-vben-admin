@@ -1,7 +1,14 @@
 <script lang="ts" setup>
 import type { ProjectConfigApi } from '#/api/project-management/project-config';
 
-import { computed, onActivated, onDeactivated, onMounted, ref } from 'vue';
+import {
+  computed,
+  onActivated,
+  onBeforeUnmount,
+  onDeactivated,
+  onMounted,
+  ref,
+} from 'vue';
 
 import { Page } from '@vben/common-ui';
 import { useBusinessStore } from '@vben/stores';
@@ -98,7 +105,7 @@ const sortMode = ref<'name' | 'version'>('version');
 const showImageName = ref(false);
 
 // 组件是否已激活的标记
-const isComponentActive = ref(true);
+const isComponentActive = ref(false);
 // 是否已经初始化过
 const isInitialized = ref(false);
 // 是否正在初始化中（防止重复初始化）
@@ -303,8 +310,10 @@ async function init() {
     await loadVersionList();
 
     // 订阅当前业务线的 WebSocket 日志
-    if (selectedBusinessLineId.value) {
-      wsStore.subscribeBusinessLine(selectedBusinessLineId.value);
+    if (isComponentActive.value && selectedBusinessLineId.value) {
+      wsStore.subscribeBusinessLine(selectedBusinessLineId.value).catch((error) => {
+        console.error('订阅业务线日志失败:', error);
+      });
     }
 
     // 标记为已初始化
@@ -328,7 +337,11 @@ async function handleBusinessLineChange(newId: number) {
     await loadVersionList();
 
     // 订阅新业务线的 WebSocket 日志
-    wsStore.subscribeBusinessLine(newId);
+    if (isComponentActive.value && selectedBusinessLineId.value === newId) {
+      wsStore.subscribeBusinessLine(newId).catch((error) => {
+        console.error('订阅业务线日志失败:', error);
+      });
+    }
   } finally {
     loading.value = false;
   }
@@ -783,10 +796,10 @@ function getSortedProjects(projects: any[]) {
 }
 
 // WebSocket 消息处理器
-function handleWebSocketMessage(message: any) {
+function handleWebSocketMessage(event: any) {
   // 只处理事件类型的消息
-  if (message.commandType === 'event' && message.commandId === 1) {
-    const { eventType } = message.data;
+  if (event.commandType === 'event' && event.commandId === 1) {
+    const { eventType } = event.data;
 
     // 处理构建完成事件
     if (
@@ -799,35 +812,31 @@ function handleWebSocketMessage(message: any) {
   }
 }
 
-// 路由激活时初始化
-onActivated(async () => {
-  // 标记组件为激活状态
-  isComponentActive.value = true;
+const buildSubscriptionId = isEmbedded.value
+  ? 'build-event-listener-modal'
+  : 'build-event-listener';
 
-  try {
-    await init();
-
-    // 订阅 WebSocket 事件消息（用于接收构建完成等事件）
-    await wsStore.subscribe('build-event-listener', handleWebSocketMessage);
-  } catch (error) {
-    console.error('onActivated 初始化失败:', error);
-  }
-});
-
-// 嵌入模式下（Modal 内）用 onMounted 初始化，因为没有 keep-alive
-onMounted(async () => {
-  if (!isEmbedded.value) return;
+async function activateBuildList() {
+  if (isComponentActive.value) return;
   isComponentActive.value = true;
   try {
     await init();
-    await wsStore.subscribe(
-      'build-event-listener-modal',
-      handleWebSocketMessage,
-    );
+    if (isComponentActive.value) {
+      await wsStore.subscribe(buildSubscriptionId, handleWebSocketMessage);
+    }
   } catch (error) {
-    console.error('onMounted (embedded) 初始化失败:', error);
+    console.error('初始化构建列表失败:', error);
   }
-});
+}
+
+function deactivateBuildList() {
+  isComponentActive.value = false;
+  wsStore.unsubscribe(buildSubscriptionId, handleWebSocketMessage);
+}
+
+onActivated(activateBuildList);
+onMounted(activateBuildList);
+onBeforeUnmount(deactivateBuildList);
 
 // 复制版本为 Markdown 表格
 async function copyVersionAsMarkdown(version: any) {
@@ -1020,25 +1029,9 @@ function formatArtifactContent(content: string) {
 
 // 路由切换时清理资源
 onDeactivated(() => {
-  try {
-    // 标记组件为非激活状态
-    isComponentActive.value = false;
-
-    // 取消WebSocket订阅（清理全局状态）
-    // 取消构建事件监听
-    wsStore.unsubscribe('build-event-listener');
-
-    // 注意：不要调用 unsubscribeBusinessLine()
-    // WebSocket 连接是全局共享的，其他页面可能还在使用
-
-    // 清空版本列表状态，但保留其他缓存数据（分支等）
-    versionList.value = [];
-    activeKeys.value = [];
-
-    // 保留 isInitialized 标记，避免重新初始化时重复加载分支数据
-  } catch (error) {
-    console.error('onDeactivated 清理失败:', error);
-  }
+  deactivateBuildList();
+  versionList.value = [];
+  activeKeys.value = [];
 });
 </script>
 

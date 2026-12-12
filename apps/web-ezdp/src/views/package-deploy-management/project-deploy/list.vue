@@ -1,5 +1,12 @@
 <script lang="ts" setup>
-import { computed, onActivated, onDeactivated, ref } from 'vue';
+import {
+  computed,
+  onActivated,
+  onBeforeUnmount,
+  onDeactivated,
+  onMounted,
+  ref,
+} from 'vue';
 
 import { Page } from '@vben/common-ui';
 import { useBusinessStore } from '@vben/stores';
@@ -64,7 +71,7 @@ const showImageName = ref(false);
 const currentEnvironmentVersionId = ref<null | string>(null);
 
 // 组件是否已激活的标记
-const isComponentActive = ref(true);
+const isComponentActive = ref(false);
 // 是否已经初始化过
 const isInitialized = ref(false);
 // 是否正在初始化中（防止重复初始化）
@@ -321,8 +328,10 @@ async function init() {
     await loadVersionList();
 
     // 订阅当前业务线的 WebSocket 日志
-    if (selectedBusinessLineId.value) {
-      wsStore.subscribeBusinessLine(selectedBusinessLineId.value);
+    if (isComponentActive.value && selectedBusinessLineId.value) {
+      wsStore.subscribeBusinessLine(selectedBusinessLineId.value).catch((error) => {
+        console.error('订阅业务线日志失败:', error);
+      });
     }
 
     // 标记为已初始化
@@ -346,7 +355,11 @@ async function handleBusinessLineChange(newId: number) {
     await loadVersionList();
 
     // 订阅新业务线的 WebSocket 日志
-    wsStore.subscribeBusinessLine(newId);
+    if (isComponentActive.value && selectedBusinessLineId.value === newId) {
+      wsStore.subscribeBusinessLine(newId).catch((error) => {
+        console.error('订阅业务线日志失败:', error);
+      });
+    }
   } finally {
     loading.value = false;
   }
@@ -720,10 +733,10 @@ function getProjectTypeText(type: string) {
 }
 
 // WebSocket 消息处理器
-function handleWebSocketMessage(message: any) {
+function handleWebSocketMessage(event: any) {
   // 只处理事件类型的消息
-  if (message.commandType === 'event' && message.commandId === 1) {
-    const { eventType } = message.data;
+  if (event.commandType === 'event' && event.commandId === 1) {
+    const { eventType } = event.data;
 
     // 处理构建完成事件（刷新版本列表）
     if (eventType === 'build_completed' && isComponentActive.value) {
@@ -734,25 +747,29 @@ function handleWebSocketMessage(message: any) {
     // 处理部署完成事件（刷新版本列表）
     if (eventType === 'deploy_completed' && isComponentActive.value) {
       loadVersionList();
-      message.success(`部署已完成: ${message.data.version || ''}`);
+      message.success(`部署已完成: ${event.data.version || ''}`);
     }
   }
 }
 
-// 路由激活时初始化
-onActivated(async () => {
-  // 标记组件为激活状态
+async function activateDeployList() {
+  if (isComponentActive.value) return;
   isComponentActive.value = true;
 
   try {
     await init();
 
     // 订阅 WebSocket 事件消息（用于接收构建完成等事件）
-    await wsStore.subscribe('deploy-event-listener', handleWebSocketMessage);
+    if (isComponentActive.value) {
+      await wsStore.subscribe('deploy-event-listener', handleWebSocketMessage);
+    }
   } catch (error) {
     console.error('onActivated 初始化失败:', error);
   }
-});
+}
+
+onActivated(activateDeployList);
+onMounted(activateDeployList);
 
 // changelog modal 状态
 const changelogModalOpen = ref(false);
@@ -913,26 +930,17 @@ async function copyVersionAsYaml(version: any) {
   }
 }
 
+function deactivateDeployList() {
+  isComponentActive.value = false;
+  wsStore.unsubscribe('deploy-event-listener', handleWebSocketMessage);
+}
+
 // 路由切换时清理资源
+onBeforeUnmount(deactivateDeployList);
 onDeactivated(() => {
-  try {
-    // 标记组件为非激活状态
-    isComponentActive.value = false;
-
-    // 取消构建事件监听
-    wsStore.unsubscribe('deploy-event-listener');
-
-    // 注意：不要调用 unsubscribeBusinessLine()
-    // WebSocket 连接是全局共享的，其他页面可能还在使用
-
-    // 清空版本列表状态，但保留其他缓存数据（环境、分支等）
-    versionList.value = [];
-    activeKeys.value = [];
-
-    // 保留 isInitialized 标记，避免重新初始化时重复加载环境和分支数据
-  } catch (error) {
-    console.error('onDeactivated 清理失败:', error);
-  }
+  deactivateDeployList();
+  versionList.value = [];
+  activeKeys.value = [];
 });
 </script>
 

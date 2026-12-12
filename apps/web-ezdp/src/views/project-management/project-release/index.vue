@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onDeactivated, onMounted, ref } from 'vue';
 
 import { Page } from '@vben/common-ui';
 import { useBusinessStore } from '@vben/stores';
@@ -163,6 +163,8 @@ function handleCloseLogViewer() {
   showLogViewer.value = false;
 }
 
+onDeactivated(handleCloseLogViewer);
+
 onMounted(() => {
   loadProjects();
   loadBranches();
@@ -305,6 +307,8 @@ onMounted(() => {
     >
       <div style="height: 600px">
         <LogViewer
+          v-if="showLogViewer"
+          :key="currentBusinessLineId ?? 0"
           :subscription-id="String(currentBusinessLineId ?? 0)"
           :task-type="2"
           @close="handleCloseLogViewer"

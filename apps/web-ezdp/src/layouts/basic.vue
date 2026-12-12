@@ -453,6 +453,7 @@ watch(
           <div class="log-viewer-container">
             <LogViewer
               v-if="wsStore.globalLogViewerSubscriptionId"
+              :key="wsStore.globalLogViewerSubscriptionId"
               :subscription-id="wsStore.globalLogViewerSubscriptionId"
               :title="wsStore.globalLogViewerTitle"
               :task-type="wsStore.globalLogViewerTaskType"
