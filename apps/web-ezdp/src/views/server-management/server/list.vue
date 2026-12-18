@@ -30,6 +30,7 @@ import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { ServerManagementApi } from '#/api/server-management';
 import { SystemConfig } from '#/api/system/config';
 import { $t } from '#/locales';
+import { showServerAgentDocs } from '#/views/docs/visibility';
 import { copyToClipboard } from '#/utils/clipboard';
 import WebTerminal from '#/components/web-terminal/index.vue';
 import MFAVerify from '#/components/mfa-verify/index.vue';
@@ -1243,7 +1244,7 @@ const proxyHistoryColumns = [
         {{ $t('serverManagement.server.title') }}
       </h2>
       <Space>
-        <Button type="default" @click="openDocs">
+        <Button v-if="showServerAgentDocs" type="default" @click="openDocs">
           <IconifyIcon
             icon="mdi:file-document-outline"
             class="mr-1 size-4"
@@ -1643,7 +1644,12 @@ const proxyHistoryColumns = [
       :table-title="$t('serverManagement.server.title')"
     >
       <template #toolbar-tools>
-        <Button type="default" class="mr-3" @click="openDocs">
+        <Button
+          v-if="showServerAgentDocs"
+          type="default"
+          class="mr-3"
+          @click="openDocs"
+        >
           <IconifyIcon
             icon="mdi:file-document-outline"
             class="mr-1 size-4"
