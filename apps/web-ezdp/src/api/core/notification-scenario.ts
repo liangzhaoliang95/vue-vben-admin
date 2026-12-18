@@ -7,6 +7,7 @@ import { requestClient } from '#/api/request';
 export namespace NotificationScenarioApi {
   /** 可配置的场景项 */
   export interface AvailableScenarioItem {
+    group?: string;
     scenarioType: string;
     name: string;
     description: string;

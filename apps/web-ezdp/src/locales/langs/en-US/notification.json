@@ -25,6 +25,7 @@
     "groupDeploy": "Deploy",
     "groupRelease": "Release",
     "groupAlert": "Alert",
+    "groupOther": "Other notifications",
     "groupPreBuildCheck": "Build Pre-check"
   },
   "channel": {
