@@ -6,7 +6,7 @@ export namespace GitRepoConfigApi {
   export interface GitRepoConfig {
     id: string;
     name: string;
-    type: 'gitlab';
+    type: 'github' | 'gitlab';
     baseUrl: string;
     committerName: string;
     committerEmail: string;
@@ -44,10 +44,7 @@ async function createGitRepoConfig(
 async function updateGitRepoConfig(
   id: string,
   data: Partial<
-    Omit<
-      GitRepoConfigApi.GitRepoConfigDetail,
-      'createdAt' | 'id' | 'updatedAt'
-    >
+    Omit<GitRepoConfigApi.GitRepoConfigDetail, 'createdAt' | 'id' | 'updatedAt'>
   >,
 ) {
   return requestClient.post('/projectManagement/gitRepoConfig/update', {
@@ -68,6 +65,7 @@ async function getGitRepoConfigDetail(id: string) {
 }
 
 async function testGitRepoConnection(data: {
+  type: GitRepoConfigApi.GitRepoConfig['type'];
   baseUrl: string;
   apiToken: string;
 }) {

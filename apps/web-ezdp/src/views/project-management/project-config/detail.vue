@@ -94,6 +94,7 @@ const projectTypeText = computed(() => {
           {{ projectInfo.name }}
         </DescriptionsItem>
         <DescriptionsItem
+          v-if="projectInfo.projectId"
           :label="$t('deploy.projectManagement.projectConfig.projectId')"
         >
           {{ projectInfo.projectId }}

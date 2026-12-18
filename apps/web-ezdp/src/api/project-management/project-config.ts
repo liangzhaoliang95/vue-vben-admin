@@ -6,6 +6,9 @@ export namespace ProjectConfigApi {
   export interface ProjectConfig {
     id: string;
     name: string;
+    gitRepoConfigId?: string;
+    gitRepoName?: string;
+    gitRepoType?: 'github' | 'gitlab';
     projectId?: number;
     projectUrl: string;
     type: 'android' | 'backend' | 'frontend' | 'submodule';
@@ -15,6 +18,13 @@ export namespace ProjectConfigApi {
     buildEnabled?: boolean;
     createdAt: number;
     updatedAt: number;
+  }
+
+  export interface RepoOption {
+    id: string;
+    name: string;
+    type: 'github' | 'gitlab';
+    baseUrl: string;
   }
 
   export interface GitlabProject {
@@ -106,6 +116,13 @@ async function fetchGitlabProjects(
   return requestClient.post<ProjectConfigApi.GitlabProject[]>(
     '/projectManagement/projectConfig/fetchGitlabProjects',
     data,
+  );
+}
+
+export function getProjectRepoOptions(businessLineId?: number) {
+  return requestClient.post<ProjectConfigApi.RepoOption[]>(
+    '/projectManagement/projectConfig/repoOptions',
+    { businessLineId },
   );
 }
 

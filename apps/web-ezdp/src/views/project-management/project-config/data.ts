@@ -7,7 +7,10 @@ import { useBusinessStore } from '@vben/stores';
 
 import { $t } from '#/locales';
 
-export function useFormSchema(): VbenFormSchema[] {
+export function useFormSchema(
+  getRepo: (id: string) => ProjectConfigApi.RepoOption | undefined,
+  changeBusinessLine: (id: number) => void,
+): VbenFormSchema[] {
   const businessStore = useBusinessStore();
   const isSuperAdmin = businessStore.currentRole?.isSuper === true;
 
@@ -28,6 +31,7 @@ export function useFormSchema(): VbenFormSchema[] {
             formItemClass: 'col-span-12',
             componentProps: {
               options: businessLineOptions,
+              onChange: changeBusinessLine,
               placeholder: $t('deploy.projectManagement.projectConfig.group'),
               style: { width: '100%' },
             },
@@ -54,14 +58,34 @@ export function useFormSchema(): VbenFormSchema[] {
       },
     },
     {
+      component: 'Select',
+      fieldName: 'gitRepoConfigId',
+      label: $t('deploy.projectManagement.projectConfig.repoConfig'),
+      rules: 'required',
+      formItemClass: 'col-span-12',
+      componentProps: {
+        showSearch: true,
+        optionFilterProp: 'label',
+        placeholder: $t(
+          'deploy.projectManagement.projectConfig.repoPlaceholder',
+        ),
+        notFoundContent: $t('deploy.projectManagement.projectConfig.noRepo'),
+      },
+    },
+    {
       component: 'InputNumber',
       fieldName: 'projectId',
+      dependencies: {
+        triggerFields: ['gitRepoConfigId'],
+        if: (values) => getRepo(values.gitRepoConfigId)?.type === 'gitlab',
+      },
       label: $t('deploy.projectManagement.projectConfig.projectId'),
       formItemClass: 'col-span-12',
       rules: z
         .number({
           required_error: 'GitLab项目ID不能为空',
         })
+        .int()
         .min(1, '项目ID必须大于0'),
       componentProps: {
         min: 1,
@@ -72,6 +96,19 @@ export function useFormSchema(): VbenFormSchema[] {
     {
       component: 'Input',
       fieldName: 'projectUrl',
+      dependencies: {
+        triggerFields: ['gitRepoConfigId'],
+        componentProps: (values) => {
+          const repo = getRepo(values.gitRepoConfigId);
+          if (!repo) return {};
+          const host = new URL(repo.baseUrl).hostname;
+          const sshHost =
+            repo.type === 'github' && host === 'api.github.com'
+              ? 'github.com'
+              : host;
+          return { placeholder: `git@${sshHost}:owner/repo.git` };
+        },
+      },
       label: $t('deploy.projectManagement.projectConfig.projectUrl'),
       formItemClass: 'col-span-12',
       componentProps: {
@@ -222,7 +259,17 @@ export function useColumns(
       minWidth: 150,
     },
     {
+      field: 'gitRepoName',
+      title: $t('deploy.projectManagement.projectConfig.repoConfig'),
+      minWidth: 160,
+      formatter: ({ row }) =>
+        row.gitRepoName
+          ? `${row.gitRepoType === 'github' ? 'GitHub' : 'GitLab'} · ${row.gitRepoName}`
+          : '—',
+    },
+    {
       field: 'projectId',
+      formatter: ({ cellValue }) => cellValue ?? '—',
       title: $t('deploy.projectManagement.projectConfig.projectId'),
       minWidth: 100,
     },

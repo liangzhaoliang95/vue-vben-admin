@@ -40,7 +40,25 @@ const [Drawer, drawerApi] = useVbenDrawer({
   async onOpenChange(isOpen) {
     if (isOpen) {
       const data = drawerApi.getData<any>();
-      formApi.resetForm();
+      await formApi.resetForm();
+      // 接入点和平台在创建后不可变，避免关联项目使用错误的凭据。
+      formApi.updateSchema([
+        {
+          fieldName: 'type',
+          componentProps: {
+            disabled: !!data?.id,
+            onChange: (type: string) => {
+              testResult.value = null;
+              formApi.setFieldValue(
+                'baseUrl',
+                type === 'github' ? 'https://github.com' : '',
+              );
+              formApi.setFieldValue('apiToken', '');
+            },
+          },
+        },
+        { fieldName: 'baseUrl', componentProps: { disabled: !!data?.id } },
+      ]);
       testResult.value = null;
 
       if (data && data.id) {
@@ -108,6 +126,7 @@ async function handleTestConnection() {
 
   try {
     const result = await testGitRepoConnection({
+      type: values.type,
       baseUrl: values.baseUrl,
       apiToken: values.apiToken,
     });
@@ -115,7 +134,9 @@ async function handleTestConnection() {
   } catch (error: any) {
     testResult.value = {
       success: false,
-      message: error?.message || $t('deploy.projectManagement.gitRepoConfig.testFailed'),
+      message:
+        error?.message ||
+        $t('deploy.projectManagement.gitRepoConfig.testFailed'),
     };
   } finally {
     testLoading.value = false;

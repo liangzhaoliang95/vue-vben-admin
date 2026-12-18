@@ -108,14 +108,12 @@ const filteredGroups = computed<GroupItem[]>(() => {
 
     let isGroup = project.nsKind === 'group';
     let groupKey = ns;
-    let displayName = ns;
 
     if (!project.nsKind) {
       const lastSlash = pathNs.lastIndexOf('/');
       if (lastSlash > 0) {
         isGroup = true;
         groupKey = pathNs.substring(0, lastSlash);
-        displayName = groupKey;
       }
     }
 
@@ -195,7 +193,7 @@ async function loadGitRepoConfigs() {
       params.businessLineId = businessStore.currentBusinessLineId;
     }
     const result = await getGitRepoConfigList(params);
-    gitRepoConfigs.value = result.items || [];
+    gitRepoConfigs.value = result.items.filter((repo) => repo.type === 'gitlab');
   } catch {
     gitRepoConfigs.value = [];
   } finally {
@@ -357,6 +355,9 @@ async function handleStartImport() {
     try {
       const params = {
         name: project.name,
+        gitRepoConfigId: selectedRepoConfigId.value && selectedRepoConfigId.value !== '__manual__'
+          ? selectedRepoConfigId.value
+          : undefined,
         projectId: project.gitlabProjectId,
         projectUrl: project.sshUrlToRepo,
         type: project.type as 'backend' | 'frontend' | 'submodule',
@@ -596,7 +597,7 @@ defineExpose({ open });
             "
             :loading="loadingConfigs"
             style="width: 100%"
-            @change="handleRepoConfigChange"
+            @change="(value) => handleRepoConfigChange(String(value))"
           >
             <Select.Option value="__manual__">
               {{

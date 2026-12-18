@@ -51,7 +51,10 @@ export function useFormSchema(): VbenFormSchema[] {
       rules: 'required',
       formItemClass: 'col-span-12',
       componentProps: {
-        options: [{ label: 'GitLab', value: 'gitlab' }],
+        options: [
+          { label: 'GitLab', value: 'gitlab' },
+          { label: 'GitHub', value: 'github' },
+        ],
         style: { width: '100%' },
       },
     },
@@ -136,7 +139,9 @@ export function useGridFormSchema(): VbenFormSchema[] {
       fieldName: 'keyword',
       label: $t('common.keyword'),
       componentProps: {
-        placeholder: $t('deploy.projectManagement.gitRepoConfig.searchPlaceholder'),
+        placeholder: $t(
+          'deploy.projectManagement.gitRepoConfig.searchPlaceholder',
+        ),
       },
     },
   ];
@@ -155,7 +160,8 @@ export function useColumns(
       field: 'type',
       title: $t('deploy.projectManagement.gitRepoConfig.type'),
       width: 100,
-      formatter: () => 'GitLab',
+      formatter: ({ cellValue }) =>
+        cellValue === 'github' ? 'GitHub' : 'GitLab',
     },
     {
       field: 'baseUrl',
