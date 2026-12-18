@@ -1,31 +1,17 @@
 <script lang="ts" setup>
-import type { NotificationItem } from '@vben/layouts';
-
 import { computed, onMounted, ref, watch } from 'vue';
 
 import { AuthenticationLoginExpiredModal } from '@vben/common-ui';
 import { useWatermark } from '@vben/hooks';
-import {
-  BasicLayout,
-  LockScreen,
-  Notification,
-  UserDropdown,
-} from '@vben/layouts';
+import { BasicLayout, LockScreen, UserDropdown } from '@vben/layouts';
 import { preferences } from '@vben/preferences';
 import { updatePreferences } from '@vben/preferences';
 import { useAccessStore, useBusinessStore, useUserStore } from '@vben/stores';
 
 import { BarChart2 } from 'lucide-vue-next';
 import { Button, Form, Input, message, Modal } from 'ant-design-vue';
-import { marked } from 'marked';
 import { useRouter } from 'vue-router';
 
-import {
-  clearReadNotifications,
-  getNotificationList,
-  markAllAsRead,
-  markAsRead,
-} from '#/api/core/notification';
 import { updateProfile } from '#/api/system/user';
 import { getUserInfoApi } from '#/api/core/user';
 import { SystemConfig } from '#/api/system/config';
@@ -36,8 +22,6 @@ import { useAuthStore, useMFAStore } from '#/store';
 import { useWebSocketStore } from '#/store/websocket';
 import LoginForm from '#/views/_core/authentication/login.vue';
 
-const notifications = ref<NotificationItem[]>([]);
-
 const userStore = useUserStore();
 const authStore = useAuthStore();
 const mfaStore = useMFAStore();
@@ -46,27 +30,6 @@ const businessStore = useBusinessStore();
 const wsStore = useWebSocketStore();
 const router = useRouter();
 const { destroyWatermark, updateWatermark } = useWatermark();
-const showDot = computed(() =>
-  notifications.value.some((item) => !item.isRead),
-);
-
-// 通知详情弹窗
-const showNotificationDetail = ref(false);
-const currentNotification = ref<NotificationItem | null>(null);
-
-// 渲染通知内容（支持 Markdown）
-const notificationContent = computed(() => {
-  if (!currentNotification.value) return '';
-  const content = currentNotification.value.message || '';
-
-  try {
-    // 尝试渲染为 Markdown
-    return marked(content);
-  } catch {
-    // 如果解析失败，返回纯文本
-    return content;
-  }
-});
 
 // 个人设置弹窗
 const showProfileModal = ref(false);
@@ -170,97 +133,6 @@ async function handleLogout() {
   await authStore.logout(false);
 }
 
-// 加载通知列表
-async function loadNotifications() {
-  try {
-    const res = await getNotificationList({
-      pageIndex: 1,
-      pageSize: 20,
-    });
-
-    // 转换为 NotificationItem 格式（保留 id 用于标记已读）
-    notifications.value = res.items.map(
-      (item) =>
-        ({
-          id: item.id,
-          date: formatTime(item.createdAt),
-          isRead: item.isRead,
-          message: item.content,
-          title: item.title,
-          operatorName: item.operatorName || '',
-        }) as any,
-    );
-  } catch (error) {
-    console.error('加载通知失败:', error);
-  }
-}
-
-// 格式化时间为相对时间
-function formatTime(timestamp: number) {
-  const now = Date.now();
-  const diff = now - timestamp;
-  const seconds = Math.floor(diff / 1000);
-  const minutes = Math.floor(seconds / 60);
-  const hours = Math.floor(minutes / 60);
-  const days = Math.floor(hours / 24);
-
-  if (days > 0) return `${days}天前`;
-  if (hours > 0) return `${hours}小时前`;
-  if (minutes > 0) return `${minutes}分钟前`;
-  return '刚刚';
-}
-
-// 清空通知
-async function handleNoticeClear() {
-  try {
-    const businessLineId = businessStore.currentBusinessLineId;
-    await clearReadNotifications(businessLineId);
-    // 重新加载通知列表
-    await loadNotifications();
-  } catch (error) {
-    console.error('清空通知失败:', error);
-  }
-}
-
-// 全部标记为已读
-async function handleMakeAll() {
-  try {
-    const businessLineId = businessStore.currentBusinessLineId;
-    await markAllAsRead(businessLineId);
-    // 重新加载通知列表
-    await loadNotifications();
-  } catch (error) {
-    console.error('标记已读失败:', error);
-  }
-}
-
-// 打开实时日志（顶部按钮）
-async function handleNotificationRead(item: NotificationItem) {
-  currentNotification.value = item;
-  showNotificationDetail.value = true;
-
-  // 标记为已读（如果尚未已读）
-  if (!item.isRead && (item as any).id) {
-    try {
-      await markAsRead({ id: (item as any).id });
-      // 更新本地状态
-      const notification = notifications.value.find(
-        (n) => (n as any).id === (item as any).id,
-      );
-      if (notification) {
-        notification.isRead = true;
-      }
-    } catch (error) {
-      console.error('标记已读失败:', error);
-    }
-  }
-}
-
-// 关闭通知详情弹窗
-function closeNotificationDetail() {
-  showNotificationDetail.value = false;
-  currentNotification.value = null;
-}
 async function openLogViewer() {
   try {
     // 获取当前业务线 ID
@@ -287,10 +159,7 @@ function closeLogViewer() {
   wsStore.closeGlobalLogViewer();
 }
 
-// 组件挂载时加载通知并订阅业务线日志
 onMounted(async () => {
-  loadNotifications();
-
   // 获取系统配置，更新版本号到页脚
   try {
     const frontendVersion = import.meta.env.VITE_APP_VERSION;
@@ -368,16 +237,6 @@ watch(
         @logout="handleLogout"
       />
     </template>
-    <template #notification>
-      <Notification
-        :dot="showDot"
-        :notifications="notifications"
-        @clear="handleNoticeClear"
-        @make-all="handleMakeAll"
-        @read="handleNotificationRead"
-        @refresh="loadNotifications"
-      />
-    </template>
     <template #extra>
       <AuthenticationLoginExpiredModal
         v-model:open="accessStore.loginExpired"
@@ -415,36 +274,6 @@ watch(
             />
           </Form.Item>
         </Form>
-      </Modal>
-
-      <!-- 通知详情弹窗 -->
-      <Modal
-        v-model:open="showNotificationDetail"
-        :title="currentNotification?.title || '通知详情'"
-        :width="800"
-        :footer="null"
-        @cancel="closeNotificationDetail"
-      >
-        <div class="notification-detail-content">
-          <!-- Markdown 内容渲染 -->
-          <div
-            v-if="notificationContent"
-            class="markdown-body"
-            v-html="notificationContent"
-          ></div>
-          <!-- 通知元信息 -->
-          <div class="notification-meta">
-            <span class="notification-time">{{
-              currentNotification?.date
-            }}</span>
-            <span
-              v-if="(currentNotification as any)?.operatorName"
-              class="notification-operator"
-            >
-              · 操作人：{{ (currentNotification as any).operatorName }}
-            </span>
-          </div>
-        </div>
       </Modal>
 
       <!-- 实时日志悬浮窗 -->
@@ -501,151 +330,5 @@ watch(
   background: hsl(var(--background-deep));
   border-radius: var(--radius);
   box-shadow: 0 4px 20px hsl(0deg 0% 0% / 30%);
-}
-
-/* 通知详情内容样式 */
-.notification-detail-content {
-  padding: 16px 0;
-}
-
-.notification-meta {
-  padding-top: 16px;
-  margin-top: 24px;
-  font-size: 14px;
-  color: hsl(var(--muted-foreground));
-  border-top: 1px solid hsl(var(--border));
-}
-
-.notification-time {
-  display: inline-block;
-}
-
-/* Markdown 样式 */
-.markdown-body {
-  line-height: 1.8;
-  color: hsl(var(--foreground));
-}
-
-.markdown-body h1,
-.markdown-body h2,
-.markdown-body h3,
-.markdown-body h4,
-.markdown-body h5,
-.markdown-body h6 {
-  margin-top: 24px;
-  margin-bottom: 16px;
-  font-weight: 600;
-  line-height: 1.25;
-}
-
-.markdown-body h1 {
-  padding-bottom: 0.3em;
-  font-size: 2em;
-  border-bottom: 1px solid hsl(var(--border));
-}
-
-.markdown-body h2 {
-  padding-bottom: 0.3em;
-  font-size: 1.5em;
-  border-bottom: 1px solid hsl(var(--border));
-}
-
-.markdown-body h3 {
-  font-size: 1.25em;
-}
-
-.markdown-body p {
-  margin-top: 0;
-  margin-bottom: 16px;
-}
-
-.markdown-body a {
-  color: hsl(var(--primary));
-  text-decoration: none;
-}
-
-.markdown-body a:hover {
-  text-decoration: underline;
-}
-
-.markdown-body ul,
-.markdown-body ol {
-  padding-left: 2em;
-  margin-top: 0;
-  margin-bottom: 16px;
-}
-
-.markdown-body li {
-  margin-bottom: 4px;
-}
-
-.markdown-body code {
-  padding: 0.2em 0.4em;
-  margin: 0;
-  font-family:
-    ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono',
-    monospace;
-  font-size: 85%;
-  background-color: hsl(var(--muted));
-  border-radius: 6px;
-}
-
-.markdown-body pre {
-  padding: 16px;
-  margin-bottom: 16px;
-  overflow: auto;
-  font-size: 85%;
-  line-height: 1.45;
-  background-color: hsl(var(--muted));
-  border-radius: 6px;
-}
-
-.markdown-body pre code {
-  display: inline;
-  padding: 0;
-  margin: 0;
-  overflow: visible;
-  line-height: inherit;
-  word-wrap: normal;
-  background-color: transparent;
-  border: 0;
-}
-
-.markdown-body blockquote {
-  padding: 0 1em;
-  margin: 0 0 16px;
-  color: hsl(var(--muted-foreground));
-  border-left: 0.25em solid hsl(var(--border));
-}
-
-.markdown-body table {
-  width: 100%;
-  margin-bottom: 16px;
-  border-collapse: collapse;
-}
-
-.markdown-body table th,
-.markdown-body table td {
-  padding: 6px 13px;
-  border: 1px solid hsl(var(--border));
-}
-
-.markdown-body table th {
-  font-weight: 600;
-  background-color: hsl(var(--muted));
-}
-
-.markdown-body img {
-  max-width: 100%;
-  height: auto;
-  margin: 16px 0;
-}
-
-.markdown-body hr {
-  height: 0.25em;
-  padding: 0;
-  margin: 24px 0;
-  background-color: hsl(var(--border));
-  border: 0;
 }
 </style>
