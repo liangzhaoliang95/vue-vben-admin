@@ -103,11 +103,7 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
           throw error;
         }
         // 验证通过，重试原请求
-        return client.request(
-          error.config.method ?? 'post',
-          error.config.url,
-          error.config,
-        );
+        return client.request(error.config.url, error.config);
       }
 
       throw error;

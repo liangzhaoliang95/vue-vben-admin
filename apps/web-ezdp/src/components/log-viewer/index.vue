@@ -378,13 +378,21 @@ const themeOptions = Object.entries(TERMINAL_THEMES).map(([key, value]) => ({
 }));
 
 // 从 localStorage 读取保存的主题
-const THEME_STORAGE_KEY = 'log-viewer-theme';
-const savedTheme = localStorage.getItem(THEME_STORAGE_KEY) || 'default';
+// Kite also uses the legacy key, with a different set of theme names.
+const THEME_STORAGE_KEY = 'ezdp:log-viewer-theme';
+const savedTheme =
+  localStorage.getItem(THEME_STORAGE_KEY) ||
+  localStorage.getItem('log-viewer-theme') ||
+  'default';
 const selectedTheme = ref<keyof typeof TERMINAL_THEMES>(
   (savedTheme in TERMINAL_THEMES
     ? savedTheme
     : 'default') as keyof typeof TERMINAL_THEMES,
 );
+
+if (!localStorage.getItem(THEME_STORAGE_KEY)) {
+  localStorage.setItem(THEME_STORAGE_KEY, selectedTheme.value);
+}
 
 // 当前主题的背景色和前景色，用于同步整个容器样式
 const themeBackground = computed(
