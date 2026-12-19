@@ -16,6 +16,11 @@ export default defineConfig(async () => {
       },
       server: {
         proxy: {
+          '/server/ezdp/kite/': {
+            changeOrigin: false,
+            target: 'http://127.0.0.1:8080',
+            ws: true,
+          },
           '/server': {
             changeOrigin: true,
             rewrite: (path) => path.replace(/^\/server/, ''),

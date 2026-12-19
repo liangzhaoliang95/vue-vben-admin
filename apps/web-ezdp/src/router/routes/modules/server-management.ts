@@ -31,6 +31,12 @@ const routes: RouteRecordRaw[] = [
           title: $t('serverManagement.serviceBrowser.title'),
         },
       },
+      {
+        name: 'K8sManagement',
+        path: '/server-management/k8s',
+        component: () => import('#/views/server-management/k8s/index.vue'),
+        meta: { icon: 'lucide:boxes', title: $t('serverManagement.k8sTitle') },
+      },
     ],
   },
 ];
