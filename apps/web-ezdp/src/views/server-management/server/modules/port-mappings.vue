@@ -58,32 +58,19 @@ const refreshProxyHistoryList = async () => {
 };
 
 const handleCreateProxy = async () => {
-  if (!proxyForm.value.localPort || !proxyForm.value.remoteAddr) {
-    message.warning('请填写本地端口和远端地址');
+  if (!proxyForm.value.remoteAddr.trim()) {
+    message.warning('请填写远端地址');
     return;
   }
   proxyCreateLoading.value = true;
   try {
-    await ServerManagementApi.createProxy({
+    const created = await ServerManagementApi.createProxy({
       serverId,
-      localPort: proxyForm.value.localPort,
-      remoteAddr: proxyForm.value.remoteAddr,
+      remark: proxyForm.value.remark,
+      localPort: proxyForm.value.localPort.trim() || undefined,
+      remoteAddr: proxyForm.value.remoteAddr.trim(),
     });
-    message.success('代理创建成功');
-
-    // 保存到历史记录
-    if (proxyForm.value.remark) {
-      try {
-        await ServerManagementApi.saveProxyHistory({
-          serverId,
-          localPort: proxyForm.value.localPort,
-          remoteAddr: proxyForm.value.remoteAddr,
-          remark: proxyForm.value.remark,
-        });
-      } catch {
-        // 历史记录保存失败不影响主流程
-      }
-    }
+    message.success(`映射已启用，监听端口 ${created.localPort}`);
 
     proxyForm.value = { localPort: '', remoteAddr: '', remark: '' };
     await Promise.all([refreshProxyList(), refreshProxyHistoryList()]);
@@ -176,7 +163,7 @@ onMounted(() => Promise.all([refreshProxyList(), refreshProxyHistoryList()]));
         <div class="mapping-form">
           <Input
             v-model:value="proxyForm.localPort"
-            placeholder="本地端口 如 13306"
+            placeholder="本地端口（可选）"
           />
           <span class="text-gray-400">→</span>
           <Input
@@ -196,7 +183,8 @@ onMounted(() => Promise.all([refreshProxyList(), refreshProxyHistoryList()]));
           </Button>
         </div>
         <div class="text-xs text-gray-400">
-          服务端监听本地端口，流量通过 Agent 转发到远端目标
+          本地端口留空时，EZDP 服务端会自动分配空闲端口。流量通过 Agent
+          转发到远端目标。
         </div>
       </div>
     </Card>

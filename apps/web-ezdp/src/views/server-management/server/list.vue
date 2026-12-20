@@ -30,6 +30,7 @@ import { copyToClipboard } from '#/utils/clipboard';
 import MFAVerify from '#/components/mfa-verify/index.vue';
 import { compareVersions, useAgentUpgrades } from './modules/agent-upgrade';
 import type { ServerTool } from './modules/server-window.vue';
+import MappingOverview from './modules/mapping-overview.vue';
 import ServerWindows from './modules/server-windows.vue';
 import MonitorModal from './modules/monitor-modal.vue';
 import MiniGauge from './modules/mini-gauge.vue';
@@ -587,7 +588,11 @@ const [Grid, gridApi] = useVbenVxeGrid({
     pagerConfig: { enabled: true },
     proxyConfig: {
       ajax: {
-        query: async ({ page }) => {
+        query: async ({
+          page,
+        }: {
+          page: { currentPage: number; pageSize: number };
+        }) => {
           const res = await ServerManagementApi.getServerList();
           let servers = res.servers || [];
 
@@ -623,6 +628,11 @@ function openDocs() {
   const baseUrl =
     window.location.origin + window.location.pathname.replace(/\/$/, '');
   window.open(`${baseUrl}#/docs?doc=serverAgent-overview`, '_blank');
+}
+
+const mappingsOpen = ref(false);
+async function verifyMapping() {
+  return (await mfaVerifyRef.value?.checkMFA()) === true;
 }
 
 function onCreate() {
@@ -725,6 +735,10 @@ const openStats = (row: any) => {
           />
           {{ $t('page.docs.title') }}
         </Button>
+        <Button @click="mappingsOpen = true">
+          <IconifyIcon icon="lucide:network" class="mr-1 size-4" />
+          端口映射
+        </Button>
         <Button type="primary" @click="onCreate">
           <Plus class="size-5" />
           {{ $t('serverManagement.server.createServer') }}
@@ -743,7 +757,6 @@ const openStats = (row: any) => {
           </button>
           <button
             class="view-toggle-btn"
-            :class="{ active: viewMode === 'list' }"
             title="列表视图"
             @click="switchViewMode('list')"
           >
@@ -1139,6 +1152,10 @@ const openStats = (row: any) => {
           />
           {{ $t('page.docs.title') }}
         </Button>
+        <Button @click="mappingsOpen = true">
+          <IconifyIcon icon="lucide:network" class="mr-1 size-4" />
+          端口映射
+        </Button>
         <Button type="primary" @click="onCreate">
           <Plus class="size-5" />
           {{ $t('serverManagement.server.createServer') }}
@@ -1149,7 +1166,6 @@ const openStats = (row: any) => {
         >
           <button
             class="view-toggle-btn"
-            :class="{ active: viewMode === 'grid' }"
             title="卡片视图"
             @click="switchViewMode('grid')"
           >
@@ -1473,6 +1489,12 @@ const openStats = (row: any) => {
       :cpu-model="statsCpuModel"
       :mem-total="statsMemTotal"
       :server="statsServer"
+    />
+
+    <MappingOverview
+      v-if="mappingsOpen"
+      :verify="verifyMapping"
+      @close="mappingsOpen = false"
     />
 
     <!-- MFA验证组件 -->

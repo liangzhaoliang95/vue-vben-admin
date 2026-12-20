@@ -329,8 +329,27 @@ export namespace ServerManagementApi {
     updatedAt: number;
   }
 
-  export function createProxy(params: {
+  export interface BusinessMapping {
+    proxyId?: string;
+    id?: string;
+    serverId: string;
+    serverName: string;
     localPort: string;
+    remoteAddr: string;
+    remark: string;
+    running: boolean;
+  }
+
+  export function getBusinessMappings() {
+    return requestClient.post<{ list: BusinessMapping[] }>(
+      '/serverAgent/businessMappings',
+      {},
+    );
+  }
+
+  export function createProxy(params: {
+    localPort?: string;
+    remark?: string;
     remoteAddr: string;
     serverId: string;
   }) {
