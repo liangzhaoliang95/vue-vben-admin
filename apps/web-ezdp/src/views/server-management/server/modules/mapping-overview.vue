@@ -7,6 +7,7 @@ import { useBusinessStore } from '@vben/stores';
 import {
   Alert,
   Button,
+  Checkbox,
   Form,
   Input,
   InputNumber,
@@ -14,6 +15,7 @@ import {
   Modal,
   Popconfirm,
   Select,
+  Switch,
   Table,
   Tag,
 } from 'ant-design-vue';
@@ -45,6 +47,7 @@ const columns = [
   { title: '备注', dataIndex: 'remark', ellipsis: true },
   { title: '监听端口', dataIndex: 'localPort', width: 105 },
   { title: '目标地址', dataIndex: 'remoteAddr', width: 220, ellipsis: true },
+  { title: '默认启动', dataIndex: 'autoStart', width: 100 },
   { title: '当前状态', dataIndex: 'running', width: 104 },
   { title: '操作', key: 'action', width: 175, fixed: 'right' as const },
 ];
@@ -94,6 +97,7 @@ const creating = ref(false);
 const fetching = ref(false);
 const servers = ref<{ label: string; value: string }[]>([]);
 const draft = ref<{
+  autoStart?: boolean;
   localPort?: number;
   remark: string;
   remoteAddr: string;
@@ -125,7 +129,7 @@ async function openCreate() {
 }
 async function create() {
   if (pending.value || closed) return;
-  const { serverId, localPort, remark } = draft.value;
+  const { serverId, localPort, remark, autoStart } = draft.value;
   const remoteAddr = draft.value.remoteAddr.trim();
   if (!serverId) return message.warning('请选择在线服务器');
   const target = /^(?:\[[^\]\s]+\]|[^:\s/]+):(\d{1,5})$/.exec(remoteAddr);
@@ -145,6 +149,7 @@ async function create() {
       remoteAddr,
       localPort: localPort?.toString(),
       remark: remark.trim(),
+      autoStart,
     });
     if (closed) return;
     message.success(`映射已启用，监听端口 ${result.localPort}`);
@@ -157,12 +162,13 @@ async function create() {
     pending.value = '';
   }
 }
-type Action = '停止' | '删除' | '启动';
+type Action = '停止' | '删除' | '启动' | '默认启动';
 async function operate(row: Mapping, action: Action) {
   if (closed || pending.value || failed.value) return;
   const { serverId, localPort, remoteAddr, id } = row;
-  if (action === '停止' ? !row.running : row.running) return;
-  if (action === '删除' && !id) return;
+  if (action !== '默认启动' && (action === '停止' ? !row.running : row.running))
+    return;
+  if ((action === '删除' || action === '默认启动') && !id) return;
   pending.value = action + keyOf(row);
   let attempted = false;
   try {
@@ -204,6 +210,19 @@ async function operate(row: Mapping, action: Action) {
         });
         break;
       }
+      case '默认启动': {
+        if (!id) return;
+        await ServerManagementApi.setProxyAutoStart({
+          id,
+          autoStart: !row.autoStart,
+        });
+        message.success(
+          row.autoStart
+            ? '已关闭默认启动'
+            : '已开启默认启动，Agent 下次上线时生效',
+        );
+        return;
+      }
     }
     message.success(`端口映射已${action}`);
   } catch (error) {
@@ -218,7 +237,7 @@ async function operate(row: Mapping, action: Action) {
 void refresh();
 </script>
 <template>
-  <Modal open title="端口映射" :width="1040" :footer="null" @cancel="close">
+  <Modal open title="端口映射" :width="1140" :footer="null" @cancel="close">
     <div class="mb-4 mt-4 flex flex-wrap items-center gap-2">
       <div class="text-muted-foreground mr-auto text-sm">
         共 {{ rows.length }} 条，运行中
@@ -288,6 +307,7 @@ void refresh();
         </Form.Item>
       </div>
       <div class="flex flex-wrap items-center gap-2">
+        <Checkbox v-model:checked="draft.autoStart">默认启动</Checkbox>
         <span class="text-muted-foreground mr-auto text-xs">{{
           servers.length > 0
             ? '目标地址从所选服务器访问，本地端口在 EZDP 主机监听。'
@@ -318,7 +338,7 @@ void refresh();
       :row-key="keyOf"
       :loading="loading"
       :pagination="false"
-      :scroll="{ x: 945, y: '55vh' }"
+      :scroll="{ x: 1045, y: '55vh' }"
       size="middle"
       :locale="{
         emptyText: query ? '没有匹配的映射' : '暂无端口映射记录',
@@ -335,6 +355,19 @@ void refresh();
         </template>
         <template v-else-if="column.dataIndex === 'localPort'">
           <code>{{ record.localPort }}</code>
+        </template>
+        <template v-else-if="column.dataIndex === 'autoStart'">
+          <Switch
+            v-if="record.id"
+            size="small"
+            :aria-label="`端口 ${record.localPort} 默认启动`"
+            title="Agent 每次上线时按原端口自动启动，不改变当前运行状态"
+            :checked="!!record.autoStart"
+            :loading="pending === `默认启动${keyOf(record as Mapping)}`"
+            :disabled="failed || !!pending"
+            @change="operate(record as Mapping, '默认启动')"
+          />
+          <span v-else>—</span>
         </template>
         <template v-else-if="column.dataIndex === 'running'">
           <Tag :color="!failed && record.running ? 'success' : 'default'">

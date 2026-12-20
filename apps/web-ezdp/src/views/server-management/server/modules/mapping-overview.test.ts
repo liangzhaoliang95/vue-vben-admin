@@ -16,6 +16,7 @@ vi.mock('#/api/server-management', () => ({
     getServerList: vi.fn(),
     getBusinessMappings: vi.fn(),
     createProxy: vi.fn(),
+    setProxyAutoStart: vi.fn(),
     closeProxy: vi.fn(),
     getProxyList: vi.fn(),
     deleteProxyHistory: vi.fn(),
@@ -59,10 +60,10 @@ it('按服务器和端口排列，验证通过后启用并刷新状态', async (
       '443',
       '80',
     ]);
-    await w.get('tbody button').trigger('click');
+    await w.get('tbody button.ant-btn').trigger('click');
     await flushPromises();
     expect(api.createProxy).not.toHaveBeenCalled();
-    await w.get('tbody button').trigger('click');
+    await w.get('tbody button.ant-btn').trigger('click');
     await flushPromises();
     expect(api.createProxy).toHaveBeenCalledWith({
       serverId: 's2',
@@ -70,15 +71,15 @@ it('按服务器和端口排列，验证通过后启用并刷新状态', async (
       remoteAddr: 'localhost:80',
     });
     expect(w.text()).toContain('运行中');
-    const buttons = w.findAll('tbody button');
+    const buttons = w.findAll('tbody button.ant-btn');
     expect(buttons.map((b) => b.text())).toEqual(['启动', '停止', '删除']);
     expect(buttons[0]?.attributes('disabled')).toBeDefined();
     expect(buttons[2]?.attributes('disabled')).toBeDefined();
-    await w.get('tbody button:nth-child(2)').trigger('click');
+    await w.get('tbody button.ant-btn:nth-child(2)').trigger('click');
     await flushPromises();
     expect(api.closeProxy).toHaveBeenCalledWith({ proxyId: 'live' });
     expect(
-      w.get('tbody button:nth-child(2)').attributes('disabled'),
+      w.get('tbody button.ant-btn:nth-child(2)').attributes('disabled'),
     ).toBeDefined();
     expect(w.getComponent(Popconfirm).props('disabled')).toBe(false);
     w.getComponent(Popconfirm).vm.$emit('confirm');
@@ -141,6 +142,7 @@ it('没有历史记录时也可从主页可见的在线服务器快速新建，�
     expect(verify).not.toHaveBeenCalled();
     await target.setValue('localhost:80');
     await w.get('input[placeholder="选填，如 MySQL"]').setValue('web');
+    await w.get('form input[type="checkbox"]').setValue(true);
     await w.get('form').trigger('submit');
     await flushPromises();
     expect(api.createProxy).not.toHaveBeenCalled();
@@ -150,6 +152,7 @@ it('没有历史记录时也可从主页可见的在线服务器快速新建，�
       serverId: 's',
       remoteAddr: 'localhost:80',
       remark: 'web',
+      autoStart: true,
       localPort: undefined,
     });
     expect(w.get('tbody code').text()).toBe('45123');
@@ -192,7 +195,7 @@ it.each([true, false])(
     });
     try {
       await flushPromises();
-      const stop = w.get('tbody button:nth-child(2)');
+      const stop = w.get('tbody button.ant-btn:nth-child(2)');
       expect(stop.attributes('disabled')).toBeUndefined();
       await stop.trigger('click');
       await flushPromises();
@@ -205,3 +208,44 @@ it.each([true, false])(
     }
   },
 );
+
+it('默认启动通过验证后才保存，开关不改变当前运行状态', async () => {
+  const api = ServerManagementApi;
+  const row = {
+    id: 'saved',
+    serverId: 's',
+    serverName: 'app',
+    localPort: '45000',
+    remoteAddr: 'localhost:80',
+    remark: '',
+    autoStart: false,
+    running: false,
+  };
+  vi.mocked(api.getBusinessMappings)
+    .mockResolvedValueOnce({ list: [row] })
+    .mockResolvedValue({ list: [{ ...row, autoStart: true }] });
+  vi.mocked(api.createProxy).mockClear();
+  const verify = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+  const w = mount(MappingOverview, {
+    props: { verify },
+    global: { stubs: { AModal: { template: '<div><slot/></div>' } } },
+  });
+  try {
+    await flushPromises();
+    const toggle = () => w.get('tbody [role="switch"]');
+    await toggle().trigger('click');
+    await flushPromises();
+    expect(api.setProxyAutoStart).not.toHaveBeenCalled();
+    await toggle().trigger('click');
+    await flushPromises();
+    expect(api.setProxyAutoStart).toHaveBeenCalledWith({
+      id: 'saved',
+      autoStart: true,
+    });
+    expect(toggle().attributes('aria-checked')).toBe('true');
+    expect(w.text()).toContain('已停止');
+    expect(api.createProxy).not.toHaveBeenCalled();
+  } finally {
+    w.unmount();
+  }
+});

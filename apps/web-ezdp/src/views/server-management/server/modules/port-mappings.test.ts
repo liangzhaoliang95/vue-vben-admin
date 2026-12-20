@@ -16,6 +16,7 @@ vi.mock('#/api/server-management', () => ({
       remoteAddr: 'localhost:3306',
     })),
     saveProxyHistory: vi.fn(),
+    setProxyAutoStart: vi.fn(),
   },
 }));
 
@@ -32,6 +33,42 @@ it('留空本地端口时由服务端分配并记录端口', async () => {
       remark: '',
     });
     expect(ServerManagementApi.saveProxyHistory).not.toHaveBeenCalled();
+  } finally {
+    w.unmount();
+  }
+});
+
+it('可从映射历史关闭默认启动并刷新', async () => {
+  const api = ServerManagementApi;
+  const row = {
+    id: 'saved',
+    serverId: 'demo',
+    localPort: '43127',
+    remoteAddr: 'localhost:3306',
+    autoStart: true,
+    remark: '',
+    businessLineId: 1,
+    serverName: 'demo',
+    userId: 'user',
+    userName: 'user',
+    createdAt: 0,
+    updatedAt: 0,
+  };
+  vi.mocked(api.getProxyHistoryList)
+    .mockResolvedValueOnce({ count: 1, list: [row] })
+    .mockResolvedValue({ count: 1, list: [{ ...row, autoStart: false }] });
+  const w = mount(PortMappings, { props: { serverId: 'demo' } });
+  try {
+    await flushPromises();
+    const toggle = () => w.get('tbody [role="switch"]');
+    expect(toggle().attributes('aria-checked')).toBe('true');
+    await toggle().trigger('click');
+    await flushPromises();
+    expect(api.setProxyAutoStart).toHaveBeenCalledWith({
+      id: 'saved',
+      autoStart: false,
+    });
+    expect(toggle().attributes('aria-checked')).toBe('false');
   } finally {
     w.unmount();
   }

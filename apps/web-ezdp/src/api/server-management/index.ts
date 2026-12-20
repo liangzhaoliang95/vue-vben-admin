@@ -316,6 +316,7 @@ export namespace ServerManagementApi {
   }
 
   export interface ProxyHistory {
+    autoStart: boolean;
     id: string;
     businessLineId: number;
     serverId: string;
@@ -330,6 +331,7 @@ export namespace ServerManagementApi {
   }
 
   export interface BusinessMapping {
+    autoStart?: boolean;
     proxyId?: string;
     id?: string;
     serverId: string;
@@ -348,6 +350,7 @@ export namespace ServerManagementApi {
   }
 
   export function createProxy(params: {
+    autoStart?: boolean;
     localPort?: string;
     remark?: string;
     remoteAddr: string;
@@ -358,6 +361,16 @@ export namespace ServerManagementApi {
       proxyId: string;
       remoteAddr: string;
     }>('/serverAgent/createProxy', params);
+  }
+
+  export function setProxyAutoStart(params: {
+    autoStart: boolean;
+    id: string;
+  }) {
+    return requestClient.post<{ autoStart: boolean }>(
+      '/serverAgent/setProxyAutoStart',
+      params,
+    );
   }
 
   export function closeProxy(params: { proxyId: string }) {

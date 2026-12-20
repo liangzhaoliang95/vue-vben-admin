@@ -6,11 +6,13 @@ import { IconifyIcon } from '@vben/icons';
 import {
   Button,
   Card,
+  Checkbox,
   Input,
   message,
   Popconfirm,
   Space,
   Spin,
+  Switch,
   Table,
 } from 'ant-design-vue';
 
@@ -19,7 +21,14 @@ import { ServerManagementApi } from '#/api/server-management';
 const { serverId } = defineProps<{ serverId: string }>();
 const proxyList = ref<ServerManagementApi.ProxyInfo[]>([]);
 const proxyLoading = ref(false);
-const proxyForm = ref({ localPort: '', remoteAddr: '', remark: '' });
+const emptyForm = () => ({
+  autoStart: undefined as boolean | undefined,
+  localPort: '',
+  remoteAddr: '',
+  remark: '',
+});
+const proxyForm = ref(emptyForm());
+const savingAutoStart = ref('');
 const proxyCreateLoading = ref(false);
 
 // 历史记录相关
@@ -66,13 +75,14 @@ const handleCreateProxy = async () => {
   try {
     const created = await ServerManagementApi.createProxy({
       serverId,
+      autoStart: proxyForm.value.autoStart,
       remark: proxyForm.value.remark,
       localPort: proxyForm.value.localPort.trim() || undefined,
       remoteAddr: proxyForm.value.remoteAddr.trim(),
     });
     message.success(`映射已启用，监听端口 ${created.localPort}`);
 
-    proxyForm.value = { localPort: '', remoteAddr: '', remark: '' };
+    proxyForm.value = emptyForm();
     await Promise.all([refreshProxyList(), refreshProxyHistoryList()]);
   } catch (error) {
     message.error(error instanceof Error ? error.message : '创建失败');
@@ -94,11 +104,33 @@ const handleCloseProxy = async (proxyId: string) => {
 // 使用历史记录填充表单
 const useHistoryRecord = (record: ServerManagementApi.ProxyHistory) => {
   proxyForm.value = {
+    autoStart: record.autoStart,
     localPort: record.localPort,
     remoteAddr: record.remoteAddr,
     remark: record.remark || '',
   };
 };
+
+async function toggleAutoStart(record: ServerManagementApi.ProxyHistory) {
+  if (savingAutoStart.value) return;
+  savingAutoStart.value = record.id;
+  try {
+    await ServerManagementApi.setProxyAutoStart({
+      id: record.id,
+      autoStart: !record.autoStart,
+    });
+    message.success(
+      record.autoStart
+        ? '已关闭默认启动'
+        : '已开启默认启动，Agent 下次上线时生效',
+    );
+    await refreshProxyHistoryList();
+  } catch (error) {
+    message.error(error instanceof Error ? error.message : '设置默认启动失败');
+  } finally {
+    savingAutoStart.value = '';
+  }
+}
 
 // 开始编辑历史记录备注
 const startEditHistoryRemark = (id: string, remark: string) => {
@@ -150,6 +182,7 @@ const proxyHistoryColumns = [
   { title: '本地端口', dataIndex: 'localPort', key: 'localPort', width: 100 },
   { title: '远端地址', dataIndex: 'remoteAddr', key: 'remoteAddr', width: 180 },
   { title: '备注', dataIndex: 'remark', key: 'remark' },
+  { title: '默认启动', key: 'autoStart', width: 90 },
   { title: '操作', key: 'action', width: 120 },
 ];
 
@@ -182,9 +215,12 @@ onMounted(() => Promise.all([refreshProxyList(), refreshProxyHistoryList()]));
             创建
           </Button>
         </div>
-        <div class="text-xs text-gray-400">
-          本地端口留空时，EZDP 服务端会自动分配空闲端口。流量通过 Agent
-          转发到远端目标。
+        <div class="flex flex-wrap items-center gap-2">
+          <Checkbox v-model:checked="proxyForm.autoStart">默认启动</Checkbox>
+          <span class="text-xs text-gray-400">
+            本地端口留空时自动分配。开启默认启动后，Agent
+            每次上线都会按原端口恢复映射。
+          </span>
         </div>
       </div>
     </Card>
@@ -230,10 +266,23 @@ onMounted(() => Promise.all([refreshProxyList(), refreshProxyHistoryList()]));
           :pagination="false"
           size="small"
           row-key="id"
-          :scroll="{ x: 640, y: 300 }"
+          :scroll="{ x: 730, y: 300 }"
         >
           <template #bodyCell="{ column, record }">
-            <template v-if="column.key === 'remark'">
+            <template v-if="column.key === 'autoStart'">
+              <Switch
+                size="small"
+                :aria-label="`端口 ${record.localPort} 默认启动`"
+                title="Agent 每次上线时按原端口自动启动，不改变当前运行状态"
+                :checked="record.autoStart"
+                :loading="savingAutoStart === record.id"
+                :disabled="!!savingAutoStart"
+                @change="
+                  toggleAutoStart(record as ServerManagementApi.ProxyHistory)
+                "
+              />
+            </template>
+            <template v-else-if="column.key === 'remark'">
               <div
                 v-if="editingHistoryId === record.id"
                 class="flex items-center gap-1"
