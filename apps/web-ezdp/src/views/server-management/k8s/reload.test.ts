@@ -1,6 +1,10 @@
 import { expect, it, vi } from 'vitest';
 
 const post = vi.hoisted(() => vi.fn());
+vi.mock('@vben/stores', () => ({
+  useAccessStore: () => ({ accessToken: 'login' }),
+  useBusinessStore: () => ({ currentBusinessLineId: 1 }),
+}));
 vi.mock('#/api/request', () => ({ requestClient: { post } }));
 
 it.each(['navigate', 'reload'])(

@@ -6,6 +6,11 @@ import { closeKite, openKite } from '#/api/k8s-management';
 
 import Kite from './kite.vue';
 
+const preferences = vi.hoisted(() => ({
+  app: { locale: 'zh-CN' },
+  theme: { mode: 'auto' },
+}));
+vi.mock('@vben/preferences', () => ({ preferences }));
 const checkMFA = vi.hoisted(() => vi.fn().mockResolvedValue(true));
 vi.mock('#/components/mfa-verify/index.vue', () => ({
   default: { template: '<div />', methods: { checkMFA } },
@@ -26,7 +31,7 @@ it.each([
   ['en', 'dark'],
   ['zh', 'light'],
 ])(
-  'kite 默认中文并跟随系统，保留已有偏好，会话失效时卸载 iframe (%s, %s)',
+  'kite 同步 EZDP 偏好，会话失效时卸载 iframe (%s, %s)',
   async (lang, theme) => {
     vi.useFakeTimers();
     const storage = new Map<string, string>();
@@ -34,8 +39,10 @@ it.each([
       getItem: (key: string) => storage.get(key),
       setItem: (key: string, value: string) => storage.set(key, value),
     });
-    if (lang === 'en') localStorage.setItem('i18nextLng', lang);
-    if (theme !== 'system') localStorage.setItem('vite-ui-theme', theme);
+    preferences.app.locale = lang === 'en' ? 'en-US' : 'zh-CN';
+    preferences.theme.mode = theme === 'system' ? 'auto' : theme;
+    localStorage.setItem('i18nextLng', 'stale');
+    localStorage.setItem('vite-ui-theme', 'stale');
     const legacy = theme === 'system' ? 'dracula' : 'github';
     storage.set('log-viewer-theme', legacy);
     storage.set('terminal-theme', theme === 'dark' ? 'matrix' : 'default');
