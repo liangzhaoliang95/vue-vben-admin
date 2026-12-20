@@ -233,7 +233,9 @@ const mfa = ref<InstanceType<typeof MFAVerify>>();
           </Table.Column>
           <Table.Column title="连接地址" ellipsis>
             <template #default="{ record }">
-              {{ record.host }}:{{ record.port }}
+              {{ record.mappingId ? '映射 · ' : '' }}{{ record.host }}:{{
+                record.port
+              }}
             </template>
           </Table.Column>
           <Table.Column title="账号" data-index="username" ellipsis />
@@ -293,7 +295,10 @@ const mfa = ref<InstanceType<typeof MFAVerify>>();
             <div class="info">
               <IconifyIcon icon="mdi:ip-network-outline" />
               <code class="truncate" :title="row.host">
-                {{ row.host }}:{{ row.port }} · {{ row.username || '—' }} /
+                {{ row.mappingId ? '映射 · ' : '' }}{{ row.host }}:{{
+                  row.port
+                }}
+                · {{ row.username || '—' }} /
                 {{ row.database || '默认库' }}
               </code>
             </div>
@@ -330,6 +335,7 @@ const mfa = ref<InstanceType<typeof MFAVerify>>();
     <DatabaseForm
       v-if="creating"
       :asset="editing"
+      :role-id="business.currentRoleId"
       @close="creating = false"
       @saved="saved"
     />
