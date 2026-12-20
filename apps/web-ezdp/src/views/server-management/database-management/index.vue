@@ -1,177 +1,392 @@
-<script lang="ts" setup>
-import { onMounted, ref } from 'vue';
+<script setup lang="ts">
+import type { Database } from '#/api/database-management';
 
-import { Card, Empty, message, Space, Button, Tag } from 'ant-design-vue';
-import { useAccessStore } from '@vben/stores';
+import { computed, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 
+import { Page } from '@vben/common-ui';
+import { IconifyIcon, Plus } from '@vben/icons';
+import { useBusinessStore } from '@vben/stores';
+
+import {
+  Alert,
+  Button,
+  Card,
+  Empty,
+  Input,
+  message,
+  Modal,
+  Pagination,
+  Spin,
+  Table,
+} from 'ant-design-vue';
+
+import { dbx, deleteDatabase, listDatabases } from '#/api/database-management';
 import MFAVerify from '#/components/mfa-verify/index.vue';
-import { $t } from '#/locales';
 
+import PluginFrame from '../plugin-frame.vue';
+import Actions from './actions.vue';
+import DatabaseForm from './form.vue';
+import { engineName } from './types';
+
+const route = useRoute();
+const router = useRouter();
+const business = useBusinessStore();
+const id = computed(() => String(route.query.asset || ''));
+const rows = ref<Database[]>([]);
+const keyword = ref('');
+const page = ref(1);
+const mode = ref(
+  localStorage.getItem('asset-database-mode') === 'grid' ? 'grid' : 'list',
+);
+const editing = ref<Database>();
+const creating = ref(false);
 const loading = ref(false);
-const iframeUrl = ref('');
-const mfaVerifyRef = ref<InstanceType<typeof MFAVerify> | null>(null);
-const connected = ref(false);
-
-function buildDBXURL() {
-  // 构建DBX代理地址
-  // 前端通过代理API访问DBX
-  const protocol = window.location.protocol;
-  const host = window.location.host;
-  const path = '/server/ezdp/dbx/';
-  // iframe 无法自动携带 Authorization 头，通过 query 参数传递 token，
-  // 后端 tokenChecker 中间件已支持从 ?token= 读取（用于 WebSocket/iframe 场景）
-  const token = useAccessStore().accessToken || '';
-  return `${protocol}//${host}${path}?token=${encodeURIComponent(token)}`;
-}
-
-async function loadDatabase() {
+const failed = ref(false);
+const filtered = computed(() =>
+  rows.value.filter((row) =>
+    [
+      row.name,
+      row.host,
+      row.port,
+      row.username,
+      engineName(row.type),
+      row.database,
+      row.environment,
+      row.remark,
+    ]
+      .join(' ')
+      .toLowerCase()
+      .includes(keyword.value.trim().toLowerCase()),
+  ),
+);
+const visible = computed(() =>
+  filtered.value.slice((page.value - 1) * 12, page.value * 12),
+);
+let sequence = 0;
+async function load() {
+  const current = ++sequence;
   loading.value = true;
-  connected.value = false;
+  failed.value = false;
   try {
-    const ok = await mfaVerifyRef.value?.checkMFA();
-    if (!ok) {
-      return;
+    const data = await listDatabases();
+    if (sequence === current) {
+      rows.value = data;
+      page.value = Math.min(
+        page.value,
+        Math.max(1, Math.ceil(filtered.value.length / 12)),
+      );
     }
-
-    // 构建iframe URL
-    iframeUrl.value = buildDBXURL();
-    connected.value = true;
-    message.success($t('serverManagement.databaseManagement.loadSuccess'));
-  } catch (error) {
-    message.error($t('serverManagement.databaseManagement.loadError'));
-    console.error('Failed to load database management:', error);
+  } catch {
+    if (sequence === current) failed.value = true;
   } finally {
-    loading.value = false;
+    if (sequence === current) loading.value = false;
   }
 }
-
-function refreshDatabase() {
-  if (iframeUrl.value) {
-    // 刷新iframe
-    const iframe = document.querySelector('iframe');
-    if (iframe) {
-      iframe.src = iframeUrl.value;
-    }
-  }
+watch(mode, (value) => localStorage.setItem('asset-database-mode', value));
+watch(keyword, () => (page.value = 1));
+watch(
+  [() => business.currentBusinessLineId, () => business.currentRoleId],
+  () => {
+    sequence++;
+    rows.value = [];
+    creating.value = false;
+    if (id.value) router.replace({ path: route.path });
+    else load();
+  },
+);
+watch(
+  id,
+  (value) => {
+    if (!value) load();
+  },
+  { immediate: true },
+);
+function saved() {
+  creating.value = false;
+  keyword.value = '';
+  load();
 }
 
-onMounted(async () => {
-  await loadDatabase();
+async function edit(row?: Database) {
+  if (!(await mfa.value?.checkMFA())) return;
+  editing.value = row;
+  creating.value = true;
+}
+function enter(row: Database) {
+  router.push({ path: route.path, query: { asset: row.id } });
+}
+async function remove(row: Database) {
+  if (!(await mfa.value?.checkMFA())) return;
+  Modal.confirm({
+    title: `删除数据库「${row.name}」？`,
+    content:
+      '将移除本业务线保存的连接配置，关闭关联的 DBX 会话。实际数据库及其数据不受影响。',
+    okType: 'danger',
+    okText: '删除',
+    cancelText: '取消',
+    async onOk() {
+      await deleteDatabase(row.id);
+      message.success('数据库已删除');
+      await load();
+    },
+  });
+}
+const rowEvents = (row: Database) => ({
+  onClick: () => enter(row),
+  style: { cursor: 'pointer' },
 });
+const mfa = ref<InstanceType<typeof MFAVerify>>();
 </script>
-
 <template>
-  <div class="database-management-page">
-    <Card
-      :title="$t('serverManagement.databaseManagement.title')"
-      :bordered="false"
-    >
-      <div class="database-management-main">
-        <template v-if="iframeUrl">
-          <div class="toolbar">
-            <Space wrap>
-              <Button
-                type="primary"
-                :loading="loading"
-                @click="refreshDatabase"
-              >
-                {{ $t('serverManagement.databaseManagement.refresh') }}
-              </Button>
-              <Tag :color="connected ? 'green' : 'default'">
-                {{
-                  connected
-                    ? $t('serverManagement.databaseManagement.connected')
-                    : $t('serverManagement.databaseManagement.disconnected')
-                }}
-              </Tag>
-            </Space>
-          </div>
-
-          <div class="database-preview">
-            <iframe
-              :src="iframeUrl"
-              frameborder="0"
-              class="database-iframe"
-              @load="() => (connected = true)"
-              @error="
-                () =>
-                  message.error(
-                    $t('serverManagement.databaseManagement.loadError'),
-                  )
-              "
+  <Page>
+    <PluginFrame
+      name="DBX"
+      :api="dbx"
+      v-if="id"
+      :key="id"
+      :id="id"
+      @back="router.push({ path: route.path })"
+    />
+    <Card v-else :body-style="{ padding: '18px' }">
+      <div class="mb-4 flex flex-wrap items-center gap-3">
+        <h2 class="mr-auto flex items-center gap-2 text-base font-semibold">
+          数据库资产
+          <span class="bg-muted text-muted-foreground rounded px-2 text-xs">{{
+            rows.length
+          }}</span>
+        </h2>
+        <Input
+          v-model:value="keyword"
+          allow-clear
+          placeholder="搜索名称、地址、账号或备注"
+          style="width: 230px"
+        >
+          <template #prefix>
+            <IconifyIcon
+              icon="mdi:magnify"
+              class="text-muted-foreground size-4"
             />
-          </div>
-        </template>
-
-        <div v-else class="database-empty">
-          <Empty
-            :description="$t('serverManagement.databaseManagement.loading')"
-          />
+          </template>
+        </Input>
+        <Button title="刷新" :loading="loading" @click="load">
+          <template #icon>
+            <IconifyIcon icon="mdi:refresh" class="size-4" />
+          </template>
+        </Button>
+        <Button type="primary" @click="edit()">
+          <Plus class="mr-1 size-4" />新建数据库
+        </Button>
+        <div class="flex overflow-hidden rounded border">
+          <button
+            v-for="v in ['grid', 'list']"
+            :key="v"
+            class="toggle"
+            :aria-pressed="mode === v"
+            :title="v === 'grid' ? '卡片视图' : '列表视图'"
+            @click="mode = v"
+          >
+            <IconifyIcon :icon="`mdi:view-${v}`" class="size-4" />
+          </button>
         </div>
       </div>
+      <Spin :spinning="loading">
+        <Alert
+          v-if="failed"
+          type="error"
+          message="数据库列表加载失败，请刷新重试"
+        />
+        <Empty
+          v-else-if="visible.length === 0"
+          class="py-12"
+          :description="
+            loading
+              ? '加载中…'
+              : keyword
+                ? '没有匹配的数据库'
+                : '当前业务线暂无数据库，请新建数据库连接'
+          "
+        />
+        <Table
+          v-else-if="mode === 'list'"
+          :data-source="visible"
+          row-key="id"
+          :pagination="false"
+          :custom-row="rowEvents"
+          :scroll="{ x: 1180 }"
+          size="middle"
+          bordered
+        >
+          <Table.Column title="数据库名称" :width="215">
+            <template #default="{ record }">
+              <button
+                class="flex w-full items-center gap-2 text-left font-medium"
+              >
+                <IconifyIcon icon="lucide:database" class="size-6 shrink-0" />
+                <span class="break-all">{{ record.name }}</span>
+              </button>
+            </template>
+          </Table.Column>
+          <Table.Column title="类型" :width="125">
+            <template #default="{ record }">
+              {{ engineName(record.type) }}
+            </template>
+          </Table.Column>
+          <Table.Column title="连接地址" ellipsis>
+            <template #default="{ record }">
+              {{ record.host }}:{{ record.port }}
+            </template>
+          </Table.Column>
+          <Table.Column title="账号" data-index="username" ellipsis />
+          <Table.Column title="默认库" data-index="database" ellipsis />
+          <Table.Column title="环境" data-index="environment" ellipsis />
+          <Table.Column title="备注" :width="170" ellipsis>
+            <template #default="{ record }">
+              {{ record.remark || '—' }}
+            </template>
+          </Table.Column>
+          <Table.Column title="创建时间" :width="185">
+            <template #default="{ record }">
+              {{ new Date(record.createdAt).toLocaleString() }}
+            </template>
+          </Table.Column>
+          <Table.Column title="操作" fixed="right" :width="215">
+            <template #default="{ record }">
+              <Actions
+                @open="enter(record)"
+                @edit="edit(record)"
+                @remove="remove(record)"
+              />
+            </template>
+          </Table.Column>
+        </Table>
+        <div v-else class="asset-grid">
+          <article
+            v-for="row in visible"
+            :key="row.id"
+            class="asset-card"
+            @click="enter(row)"
+          >
+            <div class="flex items-center gap-3">
+              <IconifyIcon icon="lucide:database" class="size-10 shrink-0" />
+              <div class="min-w-0 flex-1">
+                <button
+                  class="block w-full truncate text-left text-base font-semibold"
+                  :title="row.name"
+                  @click.stop="enter(row)"
+                >
+                  {{ row.name }}
+                </button>
+                <div class="text-muted-foreground truncate">
+                  {{ engineName(row.type) }} ·
+                  {{ row.environment || '未标记环境' }}
+                  {{ row.ssl ? '· SSL' : '' }}
+                </div>
+              </div>
+              <IconifyIcon
+                icon="mdi:chevron-right"
+                class="text-muted-foreground size-5 shrink-0"
+              />
+            </div>
+            <div class="info">
+              <IconifyIcon icon="mdi:ip-network-outline" />
+              <code class="truncate" :title="row.host">
+                {{ row.host }}:{{ row.port }} · {{ row.username || '—' }} /
+                {{ row.database || '默认库' }}
+              </code>
+            </div>
+            <div class="info">
+              <IconifyIcon icon="mdi:note-text-outline" />
+              <span class="truncate" :title="row.remark">
+                {{ row.remark || '暂无备注' }}
+              </span>
+            </div>
+            <div class="info">
+              <IconifyIcon icon="mdi:clock-outline" />{{
+                new Date(row.createdAt).toLocaleString()
+              }}
+            </div>
+            <div class="mt-1 border-t pt-3">
+              <Actions
+                @open="enter(row)"
+                @edit="edit(row)"
+                @remove="remove(row)"
+              />
+            </div>
+          </article>
+        </div>
+      </Spin>
+      <Pagination
+        v-model:current="page"
+        class="mt-5 text-right"
+        hide-on-single-page
+        :page-size="12"
+        :show-size-changer="false"
+        :total="filtered.length"
+      />
     </Card>
-
-    <MFAVerify ref="mfaVerifyRef" />
-  </div>
+    <DatabaseForm
+      v-if="creating"
+      :asset="editing"
+      @close="creating = false"
+      @saved="saved"
+    />
+    <MFAVerify ref="mfa" @open-settings="router.push('/profile')" />
+  </Page>
 </template>
-
 <style scoped>
-.database-management-page {
-  height: calc(100vh - 160px);
-  min-height: 640px;
+.toggle {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 30px;
+  cursor: pointer;
 }
 
-.database-management-page :deep(.ant-card) {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
+.toggle:hover,
+.toggle[aria-pressed='true'] {
+  color: #1677ff;
+  background: rgb(22 119 255 / 12%);
 }
 
-.database-management-page :deep(.ant-card-body) {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
+.asset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
+  gap: 16px;
 }
 
-.database-management-main {
+.asset-card {
   display: flex;
-  flex: 1;
   flex-direction: column;
+  gap: 12px;
   min-width: 0;
-  min-height: 0;
+  padding: 16px;
+  cursor: pointer;
+  border: 1px solid hsl(var(--border));
+  border-left: 3px solid #326ce5;
+  border-radius: 10px;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
 
-.toolbar {
-  flex: none;
-  margin-bottom: 12px;
+.asset-card:hover,
+.asset-card:focus-within {
+  border-color: #326ce5;
+  box-shadow: 0 4px 16px rgb(50 108 229 / 14%);
 }
 
-.database-preview,
-.database-empty {
-  flex: 1;
-  min-width: 0;
-  min-height: 520px;
-}
-
-.database-preview {
-  overflow: hidden;
-  border: 1px solid #d9d9d9;
-  border-radius: 4px;
-}
-
-.database-iframe {
-  width: 100%;
-  height: 100%;
-  border: none;
-}
-
-.database-empty {
+.info {
   display: flex;
+  gap: 8px;
   align-items: center;
-  justify-content: center;
-  background: #fff;
-  border: 1px dashed #d9d9d9;
-  border-radius: 12px;
+  font-size: 13px;
+  color: hsl(var(--muted-foreground));
+}
+
+.info :deep(svg) {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
 }
 </style>
