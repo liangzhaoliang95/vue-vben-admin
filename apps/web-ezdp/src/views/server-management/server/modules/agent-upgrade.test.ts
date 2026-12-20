@@ -44,9 +44,7 @@ it('按数字比较版本，未知版本不能确认成功', () => {
 
 it('多台服务器共享轮询，重复点击只提交一次，离线和旧版本均不算成功', async () => {
   const refresh = vi.fn();
-  const state = scope.run(() =>
-    useAgentUpgrades(refresh),
-  );
+  const state = scope.run(() => useAgentUpgrades(refresh));
   if (!state) throw new Error('升级测试作用域未激活');
   const { upgrade, upgradingServers } = state;
   const updated = { ...server, version: '1.0.10' };
@@ -79,9 +77,7 @@ it('多台服务器共享轮询，重复点击只提交一次，离线和旧版�
 });
 
 it('提交失败可重试，超时只提示未确认，离开页面停止轮询', async () => {
-  const state = scope.run(() =>
-    useAgentUpgrades(vi.fn()),
-  );
+  const state = scope.run(() => useAgentUpgrades(vi.fn()));
   if (!state) throw new Error('升级测试作用域未激活');
   const { upgrade, upgradingServers } = state;
   list.mockResolvedValue({ count: 1, servers: [server] });
