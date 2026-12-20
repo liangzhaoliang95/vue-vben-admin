@@ -29,7 +29,7 @@ import { useAssetTab } from '#/router/asset-tabs';
 import PluginFrame from '../plugin-frame.vue';
 import Actions from './actions.vue';
 import DatabaseForm from './form.vue';
-import { engineName } from './types';
+import { engineIcon, engineName } from './types';
 
 const route = useRoute();
 const router = useRouter();
@@ -218,7 +218,10 @@ const mfa = ref<InstanceType<typeof MFAVerify>>();
               <button
                 class="flex w-full items-center gap-2 text-left font-medium"
               >
-                <IconifyIcon icon="lucide:database" class="size-6 shrink-0" />
+                <IconifyIcon
+                  :icon="engineIcon(record.type)"
+                  class="size-6 shrink-0"
+                />
                 <span class="break-all">{{ record.name }}</span>
               </button>
             </template>
@@ -264,7 +267,10 @@ const mfa = ref<InstanceType<typeof MFAVerify>>();
             @click="enter(row)"
           >
             <div class="flex items-center gap-3">
-              <IconifyIcon icon="lucide:database" class="size-10 shrink-0" />
+              <IconifyIcon
+                :icon="engineIcon(row.type)"
+                class="size-10 shrink-0"
+              />
               <div class="min-w-0 flex-1">
                 <button
                   class="block w-full truncate text-left text-base font-semibold"
