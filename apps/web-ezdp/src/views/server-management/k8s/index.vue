@@ -57,7 +57,7 @@ async function probe(row: Cluster) {
   probing.value.add(row.id);
   try {
     if (!(await mfa.value?.checkMFA())) return;
-    const updated = await probeCluster(row.id);
+    const updated = await probeCluster(row.id, business.currentRoleId);
     const target = rows.value.find((item) => item.id === row.id);
     if (!target) return;
     Object.assign(target, updated);
@@ -329,6 +329,7 @@ const mfa = ref<InstanceType<typeof MFAVerify>>();
     <ClusterForm
       v-if="creating"
       :cluster="editing"
+      :role-id="business.currentRoleId"
       @close="creating = false"
       @saved="saved"
     />

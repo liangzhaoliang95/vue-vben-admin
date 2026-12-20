@@ -10,6 +10,11 @@ vi.mock('#/api/request', () => ({
   requestClient: { post: vi.fn().mockResolvedValue({}) },
 }));
 
+const raw = JSON.stringify({
+  'current-context': 'demo',
+  contexts: [{ name: 'demo', context: { cluster: 'demo' } }],
+  clusters: [{ name: 'demo', cluster: { server: 'https://example.invalid' } }],
+});
 it('点击创建提交集群配置，无需指定命名空间', async () => {
   const wrapper = mount(ClusterForm, {
     attachTo: document.body,
@@ -19,7 +24,7 @@ it('点击创建提交集群配置，无需指定命名空间', async () => {
     await wrapper
       .get('input[placeholder="例如 production-east"]')
       .setValue('demo');
-    await wrapper.get('textarea').setValue('example-config');
+    await wrapper.get('textarea').setValue(raw);
     await wrapper.get('button[type="submit"]').trigger('click');
     await flushPromises();
     expect(requestClient.post).toHaveBeenCalledTimes(1);
@@ -27,7 +32,8 @@ it('点击创建提交集群配置，无需指定命名空间', async () => {
     expect(url).toBe('/serverManagement/k8s/create');
     expect(Object.fromEntries(body as FormData)).toEqual({
       name: 'demo',
-      kubeconfig: 'example-config',
+      kubeconfig: raw,
+      mode: 'direct',
       remark: '',
     });
     expect(wrapper.emitted('saved')).toHaveLength(1);
