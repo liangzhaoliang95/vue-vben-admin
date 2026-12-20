@@ -96,6 +96,7 @@
     "step3": "将 Token 配置到 Agent 的配置文件中，启动 Agent"
   },
   "serviceBrowser": {
+    "sharedDesktop": "同一业务线的成员共享此桌面、键鼠操作和浏览器登录状态，请勿输入个人敏感信息。",
     "title": "服务浏览器",
     "connect": "连接预览",
     "reconnect": "重新连接",

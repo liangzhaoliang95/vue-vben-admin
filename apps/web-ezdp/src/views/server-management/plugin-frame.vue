@@ -105,7 +105,7 @@ const mfa = ref<InstanceType<typeof MFAVerify>>();
   <div class="bg-card overflow-hidden rounded-lg">
     <MFAVerify ref="mfa" @open-settings="$router.push('/profile')" />
     <div class="flex items-center gap-3 border-b px-4 py-2">
-      <Button @click="$emit('back')">← 返回列表</Button>
+      <Button v-if="!$slots.default" @click="$emit('back')">← 返回列表</Button>
       <strong class="mr-auto truncate">{{ session?.name }}</strong>
       <Button :loading="loading" @click="connect">重新连接</Button>
     </div>
@@ -113,19 +113,20 @@ const mfa = ref<InstanceType<typeof MFAVerify>>();
       <Spin />正在启动 {{ name }}…
     </div>
     <Alert v-else-if="failure" type="error" show-icon :message="failure" />
-    <iframe
-      v-else-if="session"
-      :data-ezdp-locale="session.locale"
-      :data-ezdp-theme="session.theme"
-      :src="session.path"
-      :title="`${session.name} · ${name}`"
-      class="block w-full border-0"
-      style="
-        height: calc(100dvh - 192px);
-        min-height: 480px;
-        color-scheme: light dark;
-      "
-      allow="clipboard-read; clipboard-write"
-    ></iframe>
+    <slot v-else-if="session" :session="session">
+      <iframe
+        :data-ezdp-locale="session.locale"
+        :data-ezdp-theme="session.theme"
+        :src="session.path"
+        :title="`${session.name} · ${name}`"
+        class="block w-full border-0"
+        style="
+          height: calc(100dvh - 192px);
+          min-height: 480px;
+          color-scheme: light dark;
+        "
+        allow="clipboard-read; clipboard-write"
+      ></iframe>
+    </slot>
   </div>
 </template>

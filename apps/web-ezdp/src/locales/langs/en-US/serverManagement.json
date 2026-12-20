@@ -96,6 +96,7 @@
     "step3": "Configure the Token in the Agent configuration file and start the Agent"
   },
   "serviceBrowser": {
+    "sharedDesktop": "Members of this business line share the desktop, controls and browser sign-ins. Avoid entering personal information.",
     "title": "Service Browser",
     "connect": "Connect Preview",
     "reconnect": "Reconnect",

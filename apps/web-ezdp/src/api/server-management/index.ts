@@ -114,16 +114,6 @@ export namespace ServerManagementApi {
     return requestClient.post('/serverAgent/updateServer', params);
   }
 
-  export interface VNCProfile {
-    enabled: boolean;
-    username: string;
-    password: string;
-  }
-
-  export function getVNCProfile() {
-    return requestClient.post<VNCProfile>('/vncPreview/profile', {});
-  }
-
   export function deleteServer(params: { id: string }) {
     return requestClient.post('/serverAgent/deleteServer', params);
   }
