@@ -261,7 +261,8 @@ async function connect() {
   disconnect();
   await nextTick();
 
-  if (currentVersion !== mountVersion || !containerRef.value || !props.wsUrl) return;
+  if (currentVersion !== mountVersion || !containerRef.value || !props.wsUrl)
+    return;
 
   updateDebug('正在建立 VNC 连接');
 
