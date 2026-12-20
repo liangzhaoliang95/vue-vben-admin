@@ -27,6 +27,8 @@ import {
   probeCluster,
 } from '#/api/k8s-management';
 import MFAVerify from '#/components/mfa-verify/index.vue';
+import { usePluginTab } from '#/layouts/plugin-tabs';
+import { useAssetTab } from '#/router/asset-tabs';
 
 import Actions from './actions.vue';
 import ClusterForm from './form.vue';
@@ -36,7 +38,13 @@ import ClusterVersion from './version.vue';
 const route = useRoute();
 const router = useRouter();
 const business = useBusinessStore();
-const id = computed(() => String(route.query.cluster || ''));
+const { id, setTitle, syncTitles } = useAssetTab(route, 'cluster');
+const listPath = route.path;
+usePluginTab(id, Kite, {
+  id,
+  onOpened: setTitle,
+  onBack: () => router.push({ path: listPath }),
+});
 const rows = ref<Cluster[]>([]);
 const keyword = ref('');
 const page = ref(1);
@@ -83,6 +91,7 @@ async function load() {
     const data = await listClusters();
     if (sequence === current) {
       rows.value = data;
+      syncTitles(data);
       page.value = Math.min(
         page.value,
         Math.max(1, Math.ceil(filtered.value.length / 12)),
@@ -102,17 +111,10 @@ watch(
     sequence++;
     rows.value = [];
     creating.value = false;
-    if (id.value) router.replace({ path: route.path });
-    else load();
+    if (!id) load();
   },
 );
-watch(
-  id,
-  (value) => {
-    if (!value) load();
-  },
-  { immediate: true },
-);
+if (!id) void load();
 function saved() {
   creating.value = false;
   keyword.value = '';
@@ -150,14 +152,8 @@ const rowEvents = (row: Cluster) => ({
 const mfa = ref<InstanceType<typeof MFAVerify>>();
 </script>
 <template>
-  <Page>
-    <Kite
-      v-if="id"
-      :key="id"
-      :id="id"
-      @back="router.push({ path: route.path })"
-    />
-    <Card v-else :body-style="{ padding: '18px' }">
+  <Page v-if="!id">
+    <Card :body-style="{ padding: '18px' }">
       <div class="mb-4 flex flex-wrap items-center gap-3">
         <h2 class="mr-auto flex items-center gap-2 text-base font-semibold">
           K8s 集群
@@ -338,6 +334,7 @@ const mfa = ref<InstanceType<typeof MFAVerify>>();
     />
     <MFAVerify ref="mfa" @open-settings="router.push('/profile')" />
   </Page>
+  <div v-else hidden></div>
 </template>
 <style scoped>
 .toggle {

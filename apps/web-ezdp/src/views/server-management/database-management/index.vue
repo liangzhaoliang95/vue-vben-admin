@@ -23,6 +23,8 @@ import {
 
 import { dbx, deleteDatabase, listDatabases } from '#/api/database-management';
 import MFAVerify from '#/components/mfa-verify/index.vue';
+import { usePluginTab } from '#/layouts/plugin-tabs';
+import { useAssetTab } from '#/router/asset-tabs';
 
 import PluginFrame from '../plugin-frame.vue';
 import Actions from './actions.vue';
@@ -32,7 +34,15 @@ import { engineName } from './types';
 const route = useRoute();
 const router = useRouter();
 const business = useBusinessStore();
-const id = computed(() => String(route.query.asset || ''));
+const { id, setTitle, syncTitles } = useAssetTab(route, 'asset');
+const listPath = route.path;
+usePluginTab(id, PluginFrame, {
+  id,
+  name: 'DBX',
+  api: dbx,
+  onOpened: setTitle,
+  onBack: () => router.push({ path: listPath }),
+});
 const rows = ref<Database[]>([]);
 const keyword = ref('');
 const page = ref(1);
@@ -72,6 +82,7 @@ async function load() {
     const data = await listDatabases();
     if (sequence === current) {
       rows.value = data;
+      syncTitles(data);
       page.value = Math.min(
         page.value,
         Math.max(1, Math.ceil(filtered.value.length / 12)),
@@ -91,17 +102,10 @@ watch(
     sequence++;
     rows.value = [];
     creating.value = false;
-    if (id.value) router.replace({ path: route.path });
-    else load();
+    if (!id) load();
   },
 );
-watch(
-  id,
-  (value) => {
-    if (!value) load();
-  },
-  { immediate: true },
-);
+if (!id) void load();
 function saved() {
   creating.value = false;
   keyword.value = '';
@@ -139,16 +143,8 @@ const rowEvents = (row: Database) => ({
 const mfa = ref<InstanceType<typeof MFAVerify>>();
 </script>
 <template>
-  <Page>
-    <PluginFrame
-      name="DBX"
-      :api="dbx"
-      v-if="id"
-      :key="id"
-      :id="id"
-      @back="router.push({ path: route.path })"
-    />
-    <Card v-else :body-style="{ padding: '18px' }">
+  <Page v-if="!id">
+    <Card :body-style="{ padding: '18px' }">
       <div class="mb-4 flex flex-wrap items-center gap-3">
         <h2 class="mr-auto flex items-center gap-2 text-base font-semibold">
           数据库资产
@@ -333,6 +329,7 @@ const mfa = ref<InstanceType<typeof MFAVerify>>();
     />
     <MFAVerify ref="mfa" @open-settings="router.push('/profile')" />
   </Page>
+  <div v-else hidden></div>
 </template>
 <style scoped>
 .toggle {

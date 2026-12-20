@@ -4,7 +4,7 @@ import { closeKite, heartbeatKite, openKite } from '#/api/k8s-management';
 import PluginFrame from '../plugin-frame.vue';
 
 defineProps<{ id: string }>();
-defineEmits(['back']);
+const emit = defineEmits<{ back: []; opened: [name: string] }>();
 const api = { open: openKite, heartbeat: heartbeatKite, close: closeKite };
 function prepareKitePreferences(locale: string, theme: string) {
   localStorage.setItem('i18nextLng', locale === 'zh-CN' ? 'zh' : 'en');
@@ -39,6 +39,7 @@ function prepareKitePreferences(locale: string, theme: string) {
     name="Kite"
     :api="api"
     :prepare="prepareKitePreferences"
-    @back="$emit('back')"
+    @back="emit('back')"
+    @opened="emit('opened', $event)"
   />
 </template>

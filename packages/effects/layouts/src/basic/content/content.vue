@@ -99,6 +99,7 @@ function transformComponent(
 <template>
   <div class="relative h-full">
     <IFrameRouterView />
+    <slot></slot>
     <RouterView v-slot="{ Component, route }">
       <Transition
         v-if="getEnabledTransition"

@@ -26,7 +26,7 @@ const props = defineProps<{
   name: string;
   prepare?: (locale: string, theme: string) => void;
 }>();
-defineEmits(['back']);
+const emit = defineEmits<{ back: []; opened: [name: string] }>();
 const session = ref<PluginSession & { locale: string; theme: string }>();
 const loading = ref(false);
 const failure = ref('');
@@ -77,6 +77,7 @@ async function connect() {
     props.prepare?.(locale, theme);
     const result = await props.api.open(props.id, role);
     if (generation === current) {
+      emit('opened', result.name);
       session.value = { ...result, locale, theme };
       scheduleHeartbeat(result.session, role, current);
     } else {

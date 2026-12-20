@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { computed, onMounted, ref, watch } from 'vue';
 
-import { AuthenticationLoginExpiredModal } from '@vben/common-ui';
+import { AuthenticationLoginExpiredModal, Page } from '@vben/common-ui';
 import { useWatermark } from '@vben/hooks';
 import { BasicLayout, LockScreen, UserDropdown } from '@vben/layouts';
 import { preferences } from '@vben/preferences';
@@ -22,6 +22,9 @@ import { useAuthStore, useMFAStore } from '#/store';
 import { useWebSocketStore } from '#/store/websocket';
 import LoginForm from '#/views/_core/authentication/login.vue';
 
+import { providePluginTabs } from './plugin-tabs';
+
+const { frames, route } = providePluginTabs();
 const userStore = useUserStore();
 const authStore = useAuthStore();
 const mfaStore = useMFAStore();
@@ -215,6 +218,17 @@ watch(
 
 <template>
   <BasicLayout @clear-preferences-and-logout="handleLogout">
+    <template #content-prepend>
+      <div
+        v-for="[path, frame] in frames"
+        v-show="route.fullPath === path"
+        :key="path"
+      >
+        <Page>
+          <component :is="frame.component" v-bind="frame.props" />
+        </Page>
+      </div>
+    </template>
     <!-- 实时日志按钮 - 放在搜索框左边 (index=45 < REFERENCE_VALUE=50) -->
     <template #header-right-45>
       <Button

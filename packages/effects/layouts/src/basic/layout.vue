@@ -373,7 +373,9 @@ const headerSlots = computed(() => {
 
     <!-- 主体内容 -->
     <template #content>
-      <LayoutContent />
+      <LayoutContent>
+        <slot name="content-prepend"></slot>
+      </LayoutContent>
     </template>
 
     <template v-if="preferences.transition.loading" #content-overlay>
