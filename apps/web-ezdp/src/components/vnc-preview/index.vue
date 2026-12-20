@@ -66,7 +66,9 @@ function syncViewportLayout() {
 function disconnect() {
   if (rfb) {
     try {
-      rfb.disconnect();
+      const previous = rfb;
+      rfb = null;
+      previous.disconnect();
     } catch {
       // noop
     }
@@ -259,7 +261,7 @@ async function connect() {
   disconnect();
   await nextTick();
 
-  if (!containerRef.value || !props.wsUrl) return;
+  if (currentVersion !== mountVersion || !containerRef.value || !props.wsUrl) return;
 
   updateDebug('正在建立 VNC 连接');
 
@@ -300,6 +302,7 @@ async function connect() {
     };
 
     rfb.addEventListener('connect', () => {
+      if (instance !== rfb) return;
       const canvas = getCanvas();
       const width = canvas?.width ?? 0;
       const height = canvas?.height ?? 0;
@@ -311,6 +314,8 @@ async function connect() {
     });
 
     rfb.addEventListener('disconnect', (event: Event) => {
+      if (instance !== rfb) return;
+      rfb = null;
       const detail = (event as CustomEvent<{ clean?: boolean }>).detail;
       updateDebug(detail?.clean ? 'VNC 已断开' : 'VNC 连接异常断开');
       emit('disconnected', detail?.clean ? 'clean' : 'unclean');
