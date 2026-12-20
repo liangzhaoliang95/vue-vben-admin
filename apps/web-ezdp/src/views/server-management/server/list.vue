@@ -35,6 +35,10 @@ import MonitorModal from './modules/monitor-modal.vue';
 import MiniGauge from './modules/mini-gauge.vue';
 import { useRouter } from 'vue-router';
 
+import { useAssetAdmin } from '../asset-admin';
+
+const canManage = useAssetAdmin();
+
 defineOptions({
   name: 'ServerList',
 });
@@ -1099,10 +1103,15 @@ const openStats = (row: any) => {
                   class="size-3.5"
                 />
               </Button>
-              <Button size="small" @click="openEdit(server)">
+              <Button v-if="canManage" size="small" @click="openEdit(server)">
                 <IconifyIcon icon="mdi:pencil" class="size-3.5" />
               </Button>
-              <Button danger size="small" @click="deleteServer(server)">
+              <Button
+                v-if="canManage"
+                danger
+                size="small"
+                @click="deleteServer(server)"
+              >
                 <IconifyIcon icon="mdi:delete" class="size-3.5" />
               </Button>
             </div>
@@ -1265,10 +1274,15 @@ const openStats = (row: any) => {
           >
             端口映射
           </Button>
-          <Button size="small" @click="openEdit(row)">
+          <Button v-if="canManage" size="small" @click="openEdit(row)">
             {{ $t('common.edit') }}
           </Button>
-          <Button danger size="small" @click="deleteServer(row)">
+          <Button
+            v-if="canManage"
+            danger
+            size="small"
+            @click="deleteServer(row)"
+          >
             {{ $t('common.delete') }}
           </Button>
         </Space>
@@ -1279,6 +1293,7 @@ const openStats = (row: any) => {
 
     <!-- 编辑弹窗 -->
     <Modal
+      v-if="canManage"
       v-model:open="editVisible"
       :title="$t('serverManagement.server.editServer')"
       @ok="saveEdit"
