@@ -1,3 +1,5 @@
+import type { RequestResponse } from '@vben/request';
+
 import { requestClient } from '#/api/request';
 
 export namespace ServerManagementApi {
@@ -212,26 +214,66 @@ export namespace ServerManagementApi {
 
   // ---- 文件传输 ----
 
-  export function uploadFile(serverId: string, remotePath: string, file: File) {
-    const form = new FormData();
-    form.append('serverId', serverId);
-    form.append('remotePath', remotePath);
-    form.append('file', file);
-    return requestClient.post<{ message: string; remotePath: string }>(
+  // Agent 传输最多 5 分钟，额外留出浏览器与服务端传输的时间。
+  const transferTimeout = 10 * 60 * 1000;
+
+  export function uploadFile(
+    serverId: string,
+    remotePath: string,
+    file: File,
+    onProgress?: (percent: number) => void,
+  ) {
+    return requestClient.upload<{ message: string; remotePath: string }>(
       '/serverAgent/uploadFile',
-      form,
-      { headers: { 'Content-Type': 'multipart/form-data' } },
+      { serverId, remotePath, file },
+      {
+        timeout: transferTimeout,
+        onUploadProgress: ({ loaded, total }) => {
+          if (total) onProgress?.(Math.floor((loaded / total) * 100));
+        },
+      },
     );
   }
 
-  export function downloadFile(params: {
-    remotePath: string;
-    serverId: string;
-  }) {
+  export function downloadFile(
+    params: { remotePath: string; serverId: string },
+    onProgress?: (percent: number) => void,
+  ) {
     return requestClient.post<Blob>('/serverAgent/downloadFile', params, {
       responseType: 'blob',
-      timeout: 5 * 60 * 1000, // 文件下载最多等待 5 分钟
+      timeout: transferTimeout,
+      onDownloadProgress: ({ loaded, total }) => {
+        if (total) onProgress?.(Math.floor((loaded / total) * 100));
+      },
     });
+  }
+
+  export async function previewFile(
+    params: { remotePath: string; serverId: string },
+    signal: AbortSignal,
+  ) {
+    const response = await requestClient.post<RequestResponse<Blob>>(
+      '/serverAgent/downloadFile',
+      { ...params, preview: true },
+      { responseType: 'blob', responseReturn: 'raw', signal, timeout: 60_000 },
+    );
+    return {
+      blob: response.data,
+      revision: String(response.headers['x-file-revision'] || ''),
+    };
+  }
+
+  export function saveFile(params: {
+    file: File;
+    remotePath: string;
+    revision: string;
+    serverId: string;
+  }) {
+    return requestClient.upload<{ revision: string }>(
+      '/serverAgent/saveFile',
+      params,
+      { timeout: 60_000 },
+    );
   }
 
   // ---- 文件管理 ----
@@ -249,6 +291,7 @@ export namespace ServerManagementApi {
     return requestClient.post<{ entries: FileEntry[]; path: string }>(
       '/serverAgent/listDir',
       params,
+      { timeout: 35_000 },
     );
   }
 
@@ -260,6 +303,7 @@ export namespace ServerManagementApi {
     return requestClient.post<{ message: string }>(
       '/serverAgent/deleteFile',
       params,
+      { timeout: 35_000 },
     );
   }
 
@@ -267,6 +311,7 @@ export namespace ServerManagementApi {
     return requestClient.post<{ message: string }>(
       '/serverAgent/mkdir',
       params,
+      { timeout: 35_000 },
     );
   }
 
@@ -365,6 +410,7 @@ export namespace ServerManagementApi {
     return requestClient.post<UpgradeAgentResult>(
       '/serverAgent/upgradeAgent',
       params,
+      { timeout: 25_000 },
     );
   }
 }

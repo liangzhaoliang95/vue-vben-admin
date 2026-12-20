@@ -19,6 +19,7 @@ import { $t } from '#/locales';
 import { useAuthStore, useMFAStore } from '#/store';
 
 import { refreshTokenApi } from './core';
+import { checkDownloadResponse } from './server-management/download-response';
 
 const { apiURL } = useAppConfig(import.meta.env, import.meta.env.PROD);
 
@@ -71,6 +72,8 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
       return config;
     },
   });
+
+  client.addResponseInterceptor({ fulfilled: checkDownloadResponse });
 
   // 处理返回的响应数据格式
   client.addResponseInterceptor(

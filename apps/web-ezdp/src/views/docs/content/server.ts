@@ -50,6 +50,7 @@ export const packets = [
         osVersion: 'Ubuntu 22.04',
         arch: 'amd64',
         version: '1.0.0',
+        fileEdit: true,
         cpuModel: 'x86_64',
         memTotal: 8_589_934_592,
         privateIps: ['10.0.0.8'],
@@ -151,7 +152,7 @@ export const packets = [
   tcp(
     'upload',
     '上传到主机',
-    '平台发起请求，主机准备完成后返回 0x13，message 为 ready。按 offset 接收数据，最后一块写入完成后再返回 0x13，message 为 done。失败时 status 为 error。',
+    '平台发起请求，主机准备完成后返回 0x13，message 为 ready。按 offset 接收数据，最后一块写入完成后再返回 0x13，message 为 done。失败时 status 为 error。注册时声明 fileEdit 的主机支持在线编辑。保存请求的 revision 是预览时原始文件的 SHA-256 十六进制摘要。主机在替换前校验摘要，冲突时保留原文件。',
     packet('0x11', 'FileUploadRequest', {
       transferId,
       remotePath,
@@ -174,7 +175,7 @@ export const packets = [
   tcp(
     'download',
     '从主机下载',
-    '主机按 transferId 回传数据，首块包含总字节数，末块设置 isLast。读取失败时通过 error 返回原因。',
+    '主机按 transferId 回传数据，首块包含总字节数，末块设置 isLast。读取失败时通过 error 返回原因。preview 为 true 表示在线预览，只读取 8 MB 以内的普通文件。UTF-8 文本编辑上限为 2 MB。',
     packet('0x14', 'FileDownloadRequest', { transferId, remotePath }),
     packet(
       '0x15',

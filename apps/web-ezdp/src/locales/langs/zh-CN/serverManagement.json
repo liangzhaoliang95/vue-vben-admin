@@ -59,8 +59,9 @@
     "upgradeConfirmTitle": "确认升级 Agent",
     "upgradeConfirmContent": "将把 {name} 的 Agent 从 {current} 升级到 {latest}，升级期间 Agent 会短暂离线。",
     "upgradeConfirmOk": "立即升级",
-    "upgradeTriggered": "升级指令已下发，Agent 正在重启，请稍候...",
-    "upgradeSuccess": "升级成功",
+    "upgradeTriggered": "已提交 {name} 的升级任务，正在等待 Agent 上线并核对版本。",
+    "upgradeSuccess": "{name} 已上线，Agent 版本为 {version}。",
+    "upgradeUnconfirmed": "尚未确认 {name} 升级到 {version}。请刷新列表，或在主机查看 ezdp-server-agent-update.service 日志。",
     "upgrading": "升级中..."
   },
   "environmentAgent": {

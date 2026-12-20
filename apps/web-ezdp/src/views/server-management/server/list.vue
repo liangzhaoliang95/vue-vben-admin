@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed, h, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { onClickOutside } from '@vueuse/core';
 import { Page } from '@vben/common-ui';
 import { Plus } from '@vben/icons';
@@ -16,15 +16,10 @@ import {
   Form,
   FormItem,
   Input,
-  Card,
   Alert,
-  Table,
-  Upload,
   Spin,
-  Popconfirm,
 } from 'ant-design-vue';
 import type { Rule } from 'ant-design-vue/es/form';
-import type { UploadProps } from 'ant-design-vue';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { ServerManagementApi } from '#/api/server-management';
@@ -32,8 +27,10 @@ import { SystemConfig } from '#/api/system/config';
 import { $t } from '#/locales';
 import { showServerAgentDocs } from '#/views/docs/visibility';
 import { copyToClipboard } from '#/utils/clipboard';
-import WebTerminal from '#/components/web-terminal/index.vue';
 import MFAVerify from '#/components/mfa-verify/index.vue';
+import { compareVersions, useAgentUpgrades } from './modules/agent-upgrade';
+import type { ServerTool } from './modules/server-window.vue';
+import ServerWindows from './modules/server-windows.vue';
 import MonitorModal from './modules/monitor-modal.vue';
 import MiniGauge from './modules/mini-gauge.vue';
 import { useRouter } from 'vue-router';
@@ -291,117 +288,7 @@ const getOsIconColor = (os: string, osVersion?: string): string => {
   return '#6b7280';
 };
 
-// 多终端浮层状态
-interface TerminalInstance {
-  id: string;
-  serverId: string;
-  serverName: string;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  zIndex: number;
-}
-
-const terminals = ref<TerminalInstance[]>([]);
-const terminalMinWidth = 480;
-const terminalMinHeight = 320;
-let terminalZCounter = 1050;
-
-// 拖拽状态（同一时刻只有一个终端在拖拽）
-let dragging: {
-  id: string;
-  startMouseX: number;
-  startMouseY: number;
-  startX: number;
-  startY: number;
-} | null = null;
-// resize 状态
-let resizingState: {
-  id: string;
-  startMouseX: number;
-  startMouseY: number;
-  startW: number;
-  startH: number;
-} | null = null;
-
-const onDragStart = (e: MouseEvent, id: string) => {
-  const t = terminals.value.find((t) => t.id === id);
-  if (!t) return;
-  bringToFront(id);
-  dragging = {
-    id,
-    startMouseX: e.clientX,
-    startMouseY: e.clientY,
-    startX: t.x,
-    startY: t.y,
-  };
-  window.addEventListener('mousemove', onDragMove);
-  window.addEventListener('mouseup', onDragEnd);
-};
-
-const onDragMove = (e: MouseEvent) => {
-  if (!dragging) return;
-  const t = terminals.value.find((t) => t.id === dragging!.id);
-  if (!t) return;
-  t.x = Math.max(0, dragging.startX + e.clientX - dragging.startMouseX);
-  t.y = Math.max(0, dragging.startY + e.clientY - dragging.startMouseY);
-};
-
-const onDragEnd = () => {
-  dragging = null;
-  window.removeEventListener('mousemove', onDragMove);
-  window.removeEventListener('mouseup', onDragEnd);
-};
-
-const onResizeStart = (e: MouseEvent, id: string) => {
-  e.preventDefault();
-  e.stopPropagation();
-  const t = terminals.value.find((t) => t.id === id);
-  if (!t) return;
-  bringToFront(id);
-  resizingState = {
-    id,
-    startMouseX: e.clientX,
-    startMouseY: e.clientY,
-    startW: t.width,
-    startH: t.height,
-  };
-  window.addEventListener('mousemove', onResizeMove);
-  window.addEventListener('mouseup', onResizeEnd);
-};
-
-const onResizeMove = (e: MouseEvent) => {
-  if (!resizingState) return;
-  const t = terminals.value.find((t) => t.id === resizingState!.id);
-  if (!t) return;
-  t.width = Math.max(
-    terminalMinWidth,
-    resizingState.startW + e.clientX - resizingState.startMouseX,
-  );
-  t.height = Math.max(
-    terminalMinHeight,
-    resizingState.startH + e.clientY - resizingState.startMouseY,
-  );
-};
-
-const onResizeEnd = () => {
-  resizingState = null;
-  window.removeEventListener('mousemove', onResizeMove);
-  window.removeEventListener('mouseup', onResizeEnd);
-};
-
-const bringToFront = (id: string) => {
-  const t = terminals.value.find((t) => t.id === id);
-  if (t) t.zIndex = ++terminalZCounter;
-};
-
-onUnmounted(() => {
-  window.removeEventListener('mousemove', onDragMove);
-  window.removeEventListener('mouseup', onDragEnd);
-  window.removeEventListener('mousemove', onResizeMove);
-  window.removeEventListener('mouseup', onResizeEnd);
-});
+const serverWindows = ref<InstanceType<typeof ServerWindows>>();
 
 // 编辑弹窗状态
 const editVisible = ref(false);
@@ -428,37 +315,20 @@ const tokenResultData = ref({
   serverAgentAddr: '',
 });
 
-// 打开终端（支持同时打开多个）
-const openTerminal = async (row: any) => {
-  if (row.status !== 'online') {
+const openTool = async (
+  kind: ServerTool,
+  server: ServerManagementApi.Server,
+) => {
+  if (server.status !== 'online') {
     Modal.warning({
-      title: $t('serverManagement.server.terminalWarning'),
-      content: $t('serverManagement.server.serverOffline'),
+      title: server.serverName,
+      content: $t('serverManagement.server.offline'),
     });
     return;
   }
-  const ok = await mfaVerifyRef.value?.checkMFA();
-  if (!ok) return;
-  const defaultW = 900;
-  const defaultH = 600;
-  const offset = terminals.value.length * 28;
-  const id = `term-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-  terminals.value.push({
-    id,
-    serverId: row.serverId,
-    serverName: row.serverName,
-    x: Math.max(0, (window.innerWidth - defaultW) / 2 + offset),
-    y: Math.max(0, (window.innerHeight - defaultH) / 2 + offset),
-    width: defaultW,
-    height: defaultH,
-    zIndex: ++terminalZCounter,
-  });
-};
-
-// 关闭指定终端
-const closeTerminal = (id: string) => {
-  const idx = terminals.value.findIndex((t) => t.id === id);
-  if (idx !== -1) terminals.value.splice(idx, 1);
+  if (await mfaVerifyRef.value?.checkMFA()) {
+    serverWindows.value?.open(kind, server);
+  }
 };
 
 // 打开编辑弹窗
@@ -638,7 +508,8 @@ const oneLineInstallCmd = computed(() => {
     tokenResultData.value.serverAgentAddr || 'your-ezdp-server.com:82';
   const token = tokenResultData.value.token || '<TOKEN>';
   const name = tokenResultData.value.serverName || 'my-server';
-  return `curl -fsSL https://oss.geekz.cn:81/devops/ezdp/agent/serverAgent/install.sh | env EZDP_SERVER=${addr} EZDP_TOKEN=${token} EZDP_NAME="${name}" bash`;
+  const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
+  return `(set -e; script=$(mktemp); trap 'rm -f "$script"' EXIT; curl -fsSL --retry 2 https://oss.geekz.cn:81/devops/ezdp/agent/serverAgent/install.sh -o "$script"; env EZDP_SERVER=${quote(addr)} EZDP_TOKEN=${quote(token)} EZDP_NAME=${quote(name)} bash "$script" install)`;
 });
 
 const [Grid, gridApi] = useVbenVxeGrid({
@@ -784,26 +655,18 @@ const fetchLatestAgentVersion = async () => {
   }
 };
 
-// 比较版本号，返回 true 表示 current < latest（需要更新）
-const needsUpdate = (currentVersion: string): boolean => {
-  if (!latestAgentVersion.value || !currentVersion) return false;
-  const parse = (v: string) => v.replace(/^v/, '').split('.').map(Number);
-  const cur = parse(currentVersion);
-  const lat = parse(latestAgentVersion.value);
-  for (let i = 0; i < Math.max(cur.length, lat.length); i++) {
-    const c = cur[i] ?? 0;
-    const l = lat[i] ?? 0;
-    if (c < l) return true;
-    if (c > l) return false;
-  }
-  return false;
-};
+const needsUpdate = (version: string) =>
+  compareVersions(version, latestAgentVersion.value) < 0;
 
-// 正在升级中的服务器 serverId 集合
-const upgradingServers = ref<Set<string>>(new Set());
+const { upgrade, upgradingServers } = useAgentUpgrades((servers) => {
+  serverList.value = servers;
+  if (viewMode.value === 'list' && upgradingServers.size === 0) {
+    gridApi.query();
+  }
+});
 
 const handleUpgradeAgent = async (server: ServerManagementApi.Server) => {
-  if (upgradingServers.value.has(server.serverId)) return;
+  if (upgradingServers.has(server.serverId)) return;
 
   const ok = await mfaVerifyRef.value?.checkMFA();
   if (!ok) return;
@@ -817,32 +680,7 @@ const handleUpgradeAgent = async (server: ServerManagementApi.Server) => {
     }),
     okText: $t('serverManagement.server.upgradeConfirmOk'),
     cancelText: $t('common.cancel'),
-    onOk: async () => {
-      upgradingServers.value = new Set([
-        ...upgradingServers.value,
-        server.serverId,
-      ]);
-      try {
-        const res = await ServerManagementApi.upgradeAgent({
-          serverId: server.serverId,
-        });
-        if (res.status === 'upgrading') {
-          message.info($t('serverManagement.server.upgradeTriggered'));
-        } else {
-          message.success($t('serverManagement.server.upgradeSuccess'));
-        }
-        // 延迟 15 秒后刷新列表，等 agent 重启完成
-        setTimeout(() => {
-          loadServerList();
-        }, 15_000);
-      } catch (e: any) {
-        message.error(e?.message || $t('common.operationFailed'));
-      } finally {
-        const next = new Set(upgradingServers.value);
-        next.delete(server.serverId);
-        upgradingServers.value = next;
-      }
-    },
+    onOk: () => upgrade(server, latestAgentVersion.value),
   });
 };
 
@@ -862,375 +700,6 @@ const openStats = (row: any) => {
   statsServer.value = row;
   statsVisible.value = true;
 };
-
-// ---- 文件管理 ----
-const fileVisible = ref(false);
-const fileServerId = ref('');
-const fileServerName = ref('');
-
-const fileColumns = [
-  { key: 'name', title: '名称', ellipsis: true },
-  { key: 'size', title: '大小', width: 90 },
-  { key: 'mode', title: '权限', width: 120 },
-  { key: 'modTime', title: '修改时间', width: 160 },
-  { key: 'action', title: '操作', width: 120, fixed: 'right' },
-];
-
-// 目录浏览
-const currentPath = ref('/');
-const dirEntries = ref<ServerManagementApi.FileEntry[]>([]);
-const dirLoading = ref(false);
-
-// 路径输入框（快速跳转）
-const pathInputVisible = ref(false);
-const pathInputValue = ref('');
-
-// 上传
-const uploadLoading = ref(false);
-const uploadFileList = ref<any[]>([]);
-
-// 下载
-const downloadLoading = ref<Record<string, boolean>>({});
-
-// 新建文件夹
-const mkdirVisible = ref(false);
-const mkdirName = ref('');
-const mkdirLoading = ref(false);
-
-const openFileManager = async (row: any) => {
-  const ok = await mfaVerifyRef.value?.checkMFA();
-  if (!ok) return;
-  fileServerId.value = row.serverId;
-  fileServerName.value = row.serverName;
-  currentPath.value = '/';
-  dirEntries.value = [];
-  fileVisible.value = true;
-  await loadDir('/');
-};
-
-const loadDir = async (path: string) => {
-  dirLoading.value = true;
-  try {
-    const res = await ServerManagementApi.listDir({
-      serverId: fileServerId.value,
-      path,
-    });
-    currentPath.value = res.path || path;
-    dirEntries.value = (res.entries || []).sort((a, b) => {
-      if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
-      return a.name.localeCompare(b.name);
-    });
-  } catch (e: any) {
-    message.error(e?.message || '获取目录失败');
-  } finally {
-    dirLoading.value = false;
-  }
-};
-
-const enterDir = async (entry: ServerManagementApi.FileEntry) => {
-  if (!entry.isDir) return;
-  await loadDir(entry.path);
-};
-
-// 面包屑
-const breadcrumbs = computed(() => {
-  const parts = currentPath.value.split('/').filter(Boolean);
-  const result: { label: string; path: string }[] = [{ label: '/', path: '/' }];
-  let acc = '';
-  for (const p of parts) {
-    acc += '/' + p;
-    result.push({ label: p, path: acc });
-  }
-  return result;
-});
-
-const goUp = async () => {
-  if (currentPath.value === '/') return;
-  const parent = currentPath.value.replace(/\/[^/]+\/?$/, '') || '/';
-  await loadDir(parent);
-};
-
-// 路径输入快速跳转
-const showPathInput = () => {
-  pathInputValue.value = currentPath.value;
-  pathInputVisible.value = true;
-  nextTick(() => {
-    const el = document.getElementById('file-path-input');
-    el?.focus();
-    (el as HTMLInputElement)?.select();
-  });
-};
-
-const confirmPathInput = async () => {
-  const p = pathInputValue.value.trim() || '/';
-  pathInputVisible.value = false;
-  await loadDir(p);
-};
-
-// 上传
-const handleUpload: UploadProps['customRequest'] = async (options) => {
-  uploadLoading.value = true;
-  try {
-    const base =
-      currentPath.value === '/' ? '' : currentPath.value.replace(/\/$/, '');
-    const remotePath = base + '/' + (options.file as File).name;
-    await ServerManagementApi.uploadFile(
-      fileServerId.value,
-      remotePath,
-      options.file as File,
-    );
-    message.success('上传成功');
-    uploadFileList.value = [];
-    await loadDir(currentPath.value);
-  } catch (e: any) {
-    message.error(e?.message || '上传失败');
-  } finally {
-    uploadLoading.value = false;
-  }
-};
-
-// 下载
-const handleDownload = async (entry: ServerManagementApi.FileEntry) => {
-  downloadLoading.value = { ...downloadLoading.value, [entry.path]: true };
-  try {
-    const blob = await ServerManagementApi.downloadFile({
-      serverId: fileServerId.value,
-      remotePath: entry.path,
-    });
-    const url = URL.createObjectURL(blob as Blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = entry.name;
-    a.click();
-    URL.revokeObjectURL(url);
-    message.success('下载成功');
-  } catch (e: any) {
-    message.error(e?.message || '下载失败');
-  } finally {
-    const next = { ...downloadLoading.value };
-    delete next[entry.path];
-    downloadLoading.value = next;
-  }
-};
-
-// 删除
-const handleDelete = async (entry: ServerManagementApi.FileEntry) => {
-  try {
-    await ServerManagementApi.deleteFile({
-      serverId: fileServerId.value,
-      path: entry.path,
-      recursive: entry.isDir,
-    });
-    message.success('删除成功');
-    await loadDir(currentPath.value);
-  } catch (e: any) {
-    message.error(e?.message || '删除失败');
-  }
-};
-
-// 新建文件夹
-const openMkdir = () => {
-  mkdirName.value = '';
-  mkdirVisible.value = true;
-};
-
-const confirmMkdir = async () => {
-  const name = mkdirName.value.trim();
-  if (!name) return;
-  mkdirLoading.value = true;
-  try {
-    const base =
-      currentPath.value === '/' ? '' : currentPath.value.replace(/\/$/, '');
-    await ServerManagementApi.mkdir({
-      serverId: fileServerId.value,
-      path: base + '/' + name,
-    });
-    message.success('创建成功');
-    mkdirVisible.value = false;
-    await loadDir(currentPath.value);
-  } catch (e: any) {
-    message.error(e?.message || '创建失败');
-  } finally {
-    mkdirLoading.value = false;
-  }
-};
-
-const formatFileSize = (bytes: number): string => {
-  if (bytes === 0) return '-';
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  if (bytes < 1024 * 1024 * 1024)
-    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-  return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`;
-};
-
-const formatModTime = (ms: number): string => {
-  if (!ms) return '-';
-  return new Date(ms).toLocaleString('zh-CN', { hour12: false });
-};
-
-// ---- 端口代理 ----
-const proxyVisible = ref(false);
-const proxyServerId = ref('');
-const proxyServerName = ref('');
-const proxyList = ref<ServerManagementApi.ProxyInfo[]>([]);
-const proxyLoading = ref(false);
-const proxyForm = ref({ localPort: '', remoteAddr: '', remark: '' });
-const proxyCreateLoading = ref(false);
-
-// 历史记录相关
-const proxyHistoryList = ref<ServerManagementApi.ProxyHistory[]>([]);
-const proxyHistoryLoading = ref(false);
-const editingHistoryId = ref<string | null>(null);
-const editingHistoryRemark = ref('');
-
-const openProxy = async (row: any) => {
-  const ok = await mfaVerifyRef.value?.checkMFA();
-  if (!ok) return;
-  proxyServerId.value = row.serverId;
-  proxyServerName.value = row.serverName;
-  proxyForm.value = { localPort: '', remoteAddr: '', remark: '' };
-  proxyVisible.value = true;
-  await Promise.all([refreshProxyList(), refreshProxyHistoryList()]);
-};
-
-const refreshProxyList = async () => {
-  proxyLoading.value = true;
-  try {
-    const res = await ServerManagementApi.getProxyList({
-      serverId: proxyServerId.value,
-    });
-    proxyList.value = res.proxies || [];
-  } catch {
-    message.error('获取代理列表失败');
-  } finally {
-    proxyLoading.value = false;
-  }
-};
-
-const refreshProxyHistoryList = async () => {
-  proxyHistoryLoading.value = true;
-  try {
-    const res = await ServerManagementApi.getProxyHistoryList({
-      serverId: proxyServerId.value,
-      limit: 50,
-    });
-    proxyHistoryList.value = res.list || [];
-  } catch {
-    message.error('获取历史记录失败');
-  } finally {
-    proxyHistoryLoading.value = false;
-  }
-};
-
-const handleCreateProxy = async () => {
-  if (!proxyForm.value.localPort || !proxyForm.value.remoteAddr) {
-    message.warning('请填写本地端口和远端地址');
-    return;
-  }
-  proxyCreateLoading.value = true;
-  try {
-    await ServerManagementApi.createProxy({
-      serverId: proxyServerId.value,
-      localPort: proxyForm.value.localPort,
-      remoteAddr: proxyForm.value.remoteAddr,
-    });
-    message.success('代理创建成功');
-
-    // 保存到历史记录
-    if (proxyForm.value.remark) {
-      try {
-        await ServerManagementApi.saveProxyHistory({
-          serverId: proxyServerId.value,
-          localPort: proxyForm.value.localPort,
-          remoteAddr: proxyForm.value.remoteAddr,
-          remark: proxyForm.value.remark,
-        });
-      } catch {
-        // 历史记录保存失败不影响主流程
-      }
-    }
-
-    proxyForm.value = { localPort: '', remoteAddr: '', remark: '' };
-    await Promise.all([refreshProxyList(), refreshProxyHistoryList()]);
-  } catch (e: any) {
-    message.error(e?.message || '创建失败');
-  } finally {
-    proxyCreateLoading.value = false;
-  }
-};
-
-const handleCloseProxy = async (proxyId: string) => {
-  try {
-    await ServerManagementApi.closeProxy({ proxyId });
-    message.success('代理已关闭');
-    await refreshProxyList();
-  } catch {
-    message.error('关闭失败');
-  }
-};
-
-// 使用历史记录填充表单
-const useHistoryRecord = (record: ServerManagementApi.ProxyHistory) => {
-  proxyForm.value = {
-    localPort: record.localPort,
-    remoteAddr: record.remoteAddr,
-    remark: record.remark || '',
-  };
-};
-
-// 开始编辑历史记录备注
-const startEditHistoryRemark = (record: ServerManagementApi.ProxyHistory) => {
-  editingHistoryId.value = record.id;
-  editingHistoryRemark.value = record.remark || '';
-};
-
-// 取消编辑
-const cancelEditHistoryRemark = () => {
-  editingHistoryId.value = null;
-  editingHistoryRemark.value = '';
-};
-
-// 保存备注
-const saveHistoryRemark = async (record: ServerManagementApi.ProxyHistory) => {
-  try {
-    await ServerManagementApi.updateProxyHistory({
-      id: record.id,
-      remark: editingHistoryRemark.value,
-    });
-    message.success('备注更新成功');
-    editingHistoryId.value = null;
-    editingHistoryRemark.value = '';
-    await refreshProxyHistoryList();
-  } catch (e: any) {
-    message.error(e?.message || '更新失败');
-  }
-};
-
-// 删除历史记录
-const deleteHistoryRecord = async (id: string) => {
-  try {
-    await ServerManagementApi.deleteProxyHistory({ id });
-    message.success('删除成功');
-    await refreshProxyHistoryList();
-  } catch (e: any) {
-    message.error(e?.message || '删除失败');
-  }
-};
-
-const proxyColumns = [
-  { title: '本地端口', dataIndex: 'localPort', key: 'localPort' },
-  { title: '远端地址', dataIndex: 'remoteAddr', key: 'remoteAddr' },
-  { title: '连接数', dataIndex: 'connCount', key: 'connCount' },
-  { title: '操作', key: 'action' },
-];
-
-const proxyHistoryColumns = [
-  { title: '本地端口', dataIndex: 'localPort', key: 'localPort', width: 100 },
-  { title: '远端地址', dataIndex: 'remoteAddr', key: 'remoteAddr', width: 180 },
-  { title: '备注', dataIndex: 'remark', key: 'remark' },
-  { title: '操作', key: 'action', width: 120 },
-];
 </script>
 
 <template>
@@ -1597,7 +1066,7 @@ const proxyHistoryColumns = [
                 size="small"
                 :disabled="server.status !== 'online'"
                 style="flex: 1; min-width: 0"
-                @click="openTerminal(server)"
+                @click="openTool('terminal', server)"
               >
                 <IconifyIcon icon="mdi:console" class="size-3.5" />
                 终端
@@ -1612,14 +1081,18 @@ const proxyHistoryColumns = [
               <Button
                 size="small"
                 :disabled="server.status !== 'online'"
-                @click="openFileManager(server)"
+                title="文件管理"
+                aria-label="文件管理"
+                @click="openTool('files', server)"
               >
                 <IconifyIcon icon="mdi:folder-open" class="size-3.5" />
               </Button>
               <Button
                 size="small"
                 :disabled="server.status !== 'online'"
-                @click="openProxy(server)"
+                title="端口映射"
+                aria-label="端口映射"
+                @click="openTool('ports', server)"
               >
                 <IconifyIcon
                   icon="mdi:transit-connection-variant"
@@ -1766,7 +1239,7 @@ const proxyHistoryColumns = [
             type="primary"
             size="small"
             :disabled="row.status !== 'online'"
-            @click="openTerminal(row)"
+            @click="openTool('terminal', row)"
           >
             <IconifyIcon icon="mdi:console" class="size-3.5" />
             终端
@@ -1781,16 +1254,16 @@ const proxyHistoryColumns = [
           <Button
             size="small"
             :disabled="row.status !== 'online'"
-            @click="openFileManager(row)"
+            @click="openTool('files', row)"
           >
             文件
           </Button>
           <Button
             size="small"
             :disabled="row.status !== 'online'"
-            @click="openProxy(row)"
+            @click="openTool('ports', row)"
           >
-            代理
+            端口映射
           </Button>
           <Button size="small" @click="openEdit(row)">
             {{ $t('common.edit') }}
@@ -1802,55 +1275,7 @@ const proxyHistoryColumns = [
       </template>
     </Grid>
 
-    <!-- 多终端浮层（可拖动 + 可缩放） -->
-    <Teleport to="body">
-      <div
-        v-for="term in terminals"
-        :key="term.id"
-        class="terminal-float-panel"
-        :style="{
-          position: 'fixed',
-          left: `${term.x}px`,
-          top: `${term.y}px`,
-          width: `${term.width}px`,
-          height: `${term.height}px`,
-          zIndex: term.zIndex,
-        }"
-        @mousedown="bringToFront(term.id)"
-      >
-        <div
-          class="terminal-float-header"
-          @mousedown.stop="onDragStart($event, term.id)"
-        >
-          <div class="terminal-float-title">
-            <span class="terminal-float-dot red"></span>
-            <span class="terminal-float-dot yellow"></span>
-            <span class="terminal-float-dot green"></span>
-            <span class="terminal-float-name"
-              >{{ $t('serverManagement.server.terminal') }} —
-              {{ term.serverName }}</span
-            >
-          </div>
-          <button
-            class="terminal-float-close"
-            @click.stop="closeTerminal(term.id)"
-          >
-            ✕
-          </button>
-        </div>
-        <div class="terminal-float-body">
-          <WebTerminal
-            :server-id="term.serverId"
-            :title="term.serverName"
-            @close="closeTerminal(term.id)"
-          />
-        </div>
-        <div
-          class="terminal-resize-handle"
-          @mousedown.stop="onResizeStart($event, term.id)"
-        ></div>
-      </div>
-    </Teleport>
+    <ServerWindows ref="serverWindows" />
 
     <!-- 编辑弹窗 -->
     <Modal
@@ -2035,430 +1460,12 @@ const proxyHistoryColumns = [
       :server="statsServer"
     />
 
-    <!-- 文件管理弹窗 -->
-    <Modal
-      v-model:open="fileVisible"
-      :title="`文件管理 - ${fileServerName}`"
-      :width="900"
-      :footer="null"
-      :destroy-on-close="true"
-      wrap-class-name="file-manager-modal"
-    >
-      <div class="flex flex-col" style="height: calc(80vh - 110px)">
-        <!-- 地址栏 -->
-        <div class="mb-2 flex items-center gap-2 px-1">
-          <!-- 返回上级 -->
-          <Button size="small" :disabled="currentPath === '/'" @click="goUp"
-            >↑</Button
-          >
-
-          <!-- 面包屑 / 路径输入框 -->
-          <div class="min-w-0 flex-1">
-            <div
-              v-if="!pathInputVisible"
-              class="flex cursor-text select-none items-center gap-1 overflow-x-auto whitespace-nowrap rounded border border-transparent px-2 py-1 hover:border-gray-500"
-              style="font-size: 13px"
-              @click="showPathInput"
-            >
-              <template v-for="(crumb, idx) in breadcrumbs" :key="crumb.path">
-                <span
-                  class="shrink-0 cursor-pointer hover:text-blue-400"
-                  @click.stop="loadDir(crumb.path)"
-                  >{{ crumb.label }}</span
-                >
-                <span
-                  v-if="idx < breadcrumbs.length - 1"
-                  class="shrink-0 text-gray-500"
-                  >/</span
-                >
-              </template>
-            </div>
-            <Input
-              v-else
-              id="file-path-input"
-              v-model:value="pathInputValue"
-              size="small"
-              @blur="confirmPathInput"
-              @press-enter="confirmPathInput"
-            />
-          </div>
-
-          <!-- 工具按钮 -->
-          <Space size="small">
-            <Button size="small" @click="openMkdir">新建文件夹</Button>
-            <Upload
-              v-model:file-list="uploadFileList"
-              :custom-request="handleUpload"
-              :max-count="1"
-              :show-upload-list="false"
-            >
-              <Button size="small" :loading="uploadLoading">上传文件</Button>
-            </Upload>
-            <Button size="small" @click="loadDir(currentPath)">刷新</Button>
-          </Space>
-        </div>
-
-        <!-- 文件列表 -->
-        <div class="min-h-0 flex-1 overflow-hidden">
-          <Spin :spinning="dirLoading" class="h-full">
-            <Table
-              :data-source="dirEntries"
-              :columns="fileColumns"
-              :pagination="false"
-              size="small"
-              row-key="path"
-              :scroll="{ y: 'calc(80vh - 200px)', x: 'max-content' }"
-            >
-              <template #bodyCell="{ column, record }">
-                <template v-if="column.key === 'name'">
-                  <span
-                    :class="
-                      record.isDir ? 'cursor-pointer hover:text-blue-400' : ''
-                    "
-                    @click="record.isDir && enterDir(record)"
-                  >
-                    <span class="mr-1">{{ record.isDir ? '📁' : '📄' }}</span>
-                    {{ record.name }}
-                  </span>
-                </template>
-                <template v-else-if="column.key === 'size'">
-                  <span class="text-xs text-gray-400">{{
-                    record.isDir ? '-' : formatFileSize(record.size)
-                  }}</span>
-                </template>
-                <template v-else-if="column.key === 'mode'">
-                  <span class="font-mono text-xs text-gray-400">{{
-                    record.mode
-                  }}</span>
-                </template>
-                <template v-else-if="column.key === 'modTime'">
-                  <span class="text-xs text-gray-400">{{
-                    formatModTime(record.modTime)
-                  }}</span>
-                </template>
-                <template v-else-if="column.key === 'action'">
-                  <Space size="small">
-                    <Button
-                      v-if="!record.isDir"
-                      size="small"
-                      type="link"
-                      :loading="!!downloadLoading[record.path]"
-                      @click="handleDownload(record)"
-                      >下载</Button
-                    >
-                    <Popconfirm
-                      :title="`确认删除 ${record.name}${record.isDir ? ' 及其所有内容' : ''}？`"
-                      ok-text="删除"
-                      ok-type="danger"
-                      cancel-text="取消"
-                      @confirm="handleDelete(record)"
-                    >
-                      <Button size="small" type="link" danger>删除</Button>
-                    </Popconfirm>
-                  </Space>
-                </template>
-              </template>
-            </Table>
-          </Spin>
-        </div>
-      </div>
-    </Modal>
-
-    <!-- 新建文件夹弹窗 -->
-    <Modal
-      v-model:open="mkdirVisible"
-      title="新建文件夹"
-      :width="360"
-      :confirm-loading="mkdirLoading"
-      ok-text="创建"
-      cancel-text="取消"
-      @ok="confirmMkdir"
-    >
-      <div class="py-2">
-        <div class="mb-2 text-xs text-gray-400">
-          当前路径：{{ currentPath }}
-        </div>
-        <Input
-          v-model:value="mkdirName"
-          placeholder="文件夹名称"
-          @press-enter="confirmMkdir"
-        />
-      </div>
-    </Modal>
-
-    <!-- 端口代理弹窗 -->
-    <Modal
-      v-model:open="proxyVisible"
-      :title="`端口代理 - ${proxyServerName}`"
-      :width="900"
-      :footer="null"
-      :destroy-on-close="true"
-    >
-      <div class="space-y-4">
-        <Card title="创建新代理" size="small">
-          <div class="flex flex-col gap-2">
-            <Space>
-              <Input
-                v-model:value="proxyForm.localPort"
-                placeholder="本地端口 如 13306"
-                style="width: 120px"
-              />
-              <span class="text-gray-400">→</span>
-              <Input
-                v-model:value="proxyForm.remoteAddr"
-                placeholder="远端地址 如 localhost:3306"
-                style="width: 200px"
-              />
-              <Input
-                v-model:value="proxyForm.remark"
-                placeholder="备注端口用途（可选）"
-                style="width: 220px"
-              />
-              <Button
-                type="primary"
-                :loading="proxyCreateLoading"
-                @click="handleCreateProxy"
-                >创建</Button
-              >
-            </Space>
-            <div class="text-xs text-gray-400">
-              服务端监听本地端口，流量通过 Agent 转发到远端目标
-            </div>
-          </div>
-        </Card>
-
-        <Card
-          title="当前代理列表"
-          size="small"
-          :extra="h('a', { onClick: refreshProxyList }, '刷新')"
-        >
-          <Spin :spinning="proxyLoading">
-            <Table
-              :data-source="proxyList"
-              :columns="proxyColumns"
-              :pagination="false"
-              size="small"
-              row-key="proxyId"
-            >
-              <template #bodyCell="{ column, record }">
-                <template v-if="column.key === 'action'">
-                  <Button
-                    danger
-                    size="small"
-                    @click="handleCloseProxy(record.proxyId)"
-                    >关闭</Button
-                  >
-                </template>
-              </template>
-            </Table>
-          </Spin>
-        </Card>
-
-        <Card
-          title="历史代理记录"
-          size="small"
-          :extra="h('a', { onClick: refreshProxyHistoryList }, '刷新')"
-        >
-          <Spin :spinning="proxyHistoryLoading">
-            <Table
-              :data-source="proxyHistoryList"
-              :columns="proxyHistoryColumns"
-              :pagination="false"
-              size="small"
-              row-key="id"
-              :scroll="{ y: 300 }"
-            >
-              <template #bodyCell="{ column, record }">
-                <template v-if="column.key === 'remark'">
-                  <div
-                    v-if="editingHistoryId === record.id"
-                    class="flex items-center gap-1"
-                  >
-                    <Input
-                      v-model:value="editingHistoryRemark"
-                      size="small"
-                      placeholder="端口用途"
-                      @press-enter="saveHistoryRemark(record)"
-                    />
-                    <Button
-                      size="small"
-                      type="link"
-                      @click="saveHistoryRemark(record)"
-                      >保存</Button
-                    >
-                    <Button
-                      size="small"
-                      type="link"
-                      @click="cancelEditHistoryRemark"
-                      >取消</Button
-                    >
-                  </div>
-                  <div v-else class="flex items-center gap-1">
-                    <span class="text-xs text-gray-400">{{
-                      record.remark || '-'
-                    }}</span>
-                    <Button
-                      size="small"
-                      type="link"
-                      @click="startEditHistoryRemark(record)"
-                    >
-                      <IconifyIcon icon="mdi:pencil" class="size-3" />
-                    </Button>
-                  </div>
-                </template>
-                <template v-else-if="column.key === 'action'">
-                  <Space size="small">
-                    <Button
-                      size="small"
-                      type="link"
-                      @click="useHistoryRecord(record)"
-                      >使用</Button
-                    >
-                    <Popconfirm
-                      title="确认删除此历史记录？"
-                      ok-text="删除"
-                      ok-type="danger"
-                      cancel-text="取消"
-                      @confirm="deleteHistoryRecord(record.id)"
-                    >
-                      <Button size="small" type="link" danger>删除</Button>
-                    </Popconfirm>
-                  </Space>
-                </template>
-              </template>
-            </Table>
-          </Spin>
-        </Card>
-      </div>
-    </Modal>
-
     <!-- MFA验证组件 -->
     <MFAVerify ref="mfaVerifyRef" @open-settings="openPersonalSettings" />
   </Page>
 </template>
 
 <style>
-.terminal-modal .ant-modal-body {
-  height: 600px;
-  padding: 0;
-}
-
-.terminal-float-panel {
-  display: flex;
-  flex-direction: column;
-  min-width: 480px;
-  min-height: 320px;
-  overflow: hidden;
-  background: #1e1e1e;
-  border-radius: 8px;
-  box-shadow: 0 8px 32px rgb(0 0 0 / 60%);
-}
-
-.terminal-float-header {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 12px;
-  cursor: move;
-  user-select: none;
-  background: #2d2d2d;
-  border-bottom: 1px solid #3e3e3e;
-}
-
-.terminal-float-title {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-}
-
-.terminal-float-dot {
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-
-  &.red {
-    background: #ff5f57;
-  }
-
-  &.yellow {
-    background: #febc2e;
-  }
-
-  &.green {
-    background: #28c840;
-  }
-}
-
-.terminal-float-name {
-  margin-left: 8px;
-  font-size: 13px;
-  font-weight: 500;
-  color: #d4d4d4;
-}
-
-.terminal-float-close {
-  padding: 2px 6px;
-  font-size: 14px;
-  line-height: 1;
-  color: #888;
-  cursor: pointer;
-  background: none;
-  border: none;
-  border-radius: 4px;
-
-  &:hover {
-    color: #fff;
-    background: #ff5f57;
-  }
-}
-
-.terminal-float-body {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.terminal-resize-handle {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 16px;
-  height: 16px;
-  cursor: se-resize;
-  background: linear-gradient(
-    135deg,
-    transparent 50%,
-    #555 50%,
-    #555 60%,
-    transparent 60%,
-    transparent 70%,
-    #555 70%,
-    #555 80%,
-    transparent 80%
-  );
-}
-
-.file-manager-modal .ant-modal-body {
-  padding: 12px 16px;
-}
-
-.file-manager-modal .ant-table-wrapper,
-.file-manager-modal .ant-spin-nested-loading,
-.file-manager-modal .ant-spin-container,
-.file-manager-modal .ant-table,
-.file-manager-modal .ant-table-container {
-  height: 100%;
-}
-
-.file-manager-modal .ant-table-body {
-  flex: 1;
-  height: calc(80vh - 200px) !important;
-  max-height: none !important;
-  overflow-y: auto !important;
-}
-
 /* 新建服务器弹窗样式优化 */
 .create-server-modal .ant-modal-header {
   padding: 20px 24px 12px;
