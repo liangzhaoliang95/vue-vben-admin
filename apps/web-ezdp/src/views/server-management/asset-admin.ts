@@ -5,6 +5,8 @@ import { useBusinessStore } from '@vben/stores';
 export function useAssetAdmin() {
   const business = useBusinessStore();
   return computed(() =>
-    business.availableRoles.some((role) => role.isSuper === true),
+    business.businessLines.some(({ roles }) =>
+      roles?.some((role) => role.isSuper === true),
+    ),
   );
 }
