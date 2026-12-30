@@ -158,11 +158,11 @@ const hitokotoLoaded = ref(false);
 
 async function fetchHitokoto() {
   try {
-    const res = await fetch('https://v1.jinrishici.com/shuqing/aiqing', {
+    const res = await fetch('/server/ezdp/nc/lovePoem', {
       cache: 'no-cache',
     });
-    const data = await res.json();
-    hitokoto.value = data.content ?? '';
+    const json = await res.json();
+    hitokoto.value = json.data?.content ?? '';
   } catch {
     hitokoto.value = '';
   } finally {
