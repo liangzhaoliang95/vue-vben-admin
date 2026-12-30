@@ -195,18 +195,6 @@ function formatDuration(ms: number) {
         <template #header>
           <div class="version-header-content">
             <div class="version-header-main">
-              <Tag
-                v-if="currentVersionId && version.id === currentVersionId"
-                color="green"
-                class="current-version-tag"
-              >
-                ✓
-                {{
-                  $t(
-                    'deploy.packageDeployManagement.projectDeploy.currentVersion',
-                  )
-                }}
-              </Tag>
               <Badge
                 :count="version.children?.length || 0"
                 :overflow-count="99"
@@ -231,6 +219,18 @@ function formatDuration(ms: number) {
               <span class="version-time">{{
                 formatTime(version.buildTime)
               }}</span>
+              <Tag
+                v-if="currentVersionId && version.id === currentVersionId"
+                color="green"
+                class="current-version-tag"
+              >
+                ✓
+                {{
+                  $t(
+                    'deploy.packageDeployManagement.projectDeploy.currentVersion',
+                  )
+                }}
+              </Tag>
             </div>
 
             <div class="version-header-actions">
