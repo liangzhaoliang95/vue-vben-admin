@@ -21,6 +21,7 @@ import {
   upgradeBuildAgent,
   updateBuildAgent,
 } from '#/api/deploy-tools/build-agent';
+import { SystemConfig } from '#/api/system/config';
 import { $t } from '#/locales';
 
 import { useColumns, useGridFormSchema } from './data';
@@ -68,8 +69,10 @@ function openDocs() {
 // 获取最新版本号
 async function fetchLatestAgentVersion() {
   try {
+    const { agentDownloadBase } = await SystemConfig.getConfig();
+    if (!agentDownloadBase) return;
     const resp = await fetch(
-      `https://oss.geekz.cn:81/devops/ezdp/agent/buildAgent/version.json?_t=${Date.now()}`,
+      `${agentDownloadBase}/buildAgent/version.json?_t=${Date.now()}`,
     );
     const data = await resp.json();
     latestVersion.value = data.version || '';
@@ -79,9 +82,13 @@ async function fetchLatestAgentVersion() {
 }
 
 // 版本比较
-function needsUpdate(currentVersion: string): boolean {
+function needsUpdate(agent: BuildAgentApi.BuildAgent): boolean {
+  if (agent.os !== 'linux' || agent.arch !== 'amd64') return false;
+  const currentVersion = agent.version;
   if (!latestVersion.value || !currentVersion) return false;
-  return currentVersion < latestVersion.value;
+  return (
+    currentVersion.localeCompare(latestVersion.value, 'en', { numeric: true }) < 0
+  );
 }
 
 // 筛选和排序后的列表
@@ -769,21 +776,21 @@ function usageColor(percent: number): string {
               <Tooltip
                 v-if="agent.version"
                 :title="
-                  needsUpdate(agent.version)
+                  needsUpdate(agent)
                     ? `${$t('deploy.tools.buildAgent.latestVersion')}: ${latestVersion}`
                     : ''
                 "
               >
                 <Tag
                   class="agent-card__version-tag shrink-0 cursor-pointer"
-                  :color="needsUpdate(agent.version) ? 'warning' : 'default'"
+                  :color="needsUpdate(agent) ? 'warning' : 'default'"
                   @click="
-                    needsUpdate(agent.version) && handleUpgradeAgent(agent)
+                    needsUpdate(agent) && handleUpgradeAgent(agent)
                   "
                 >
                   v{{ agent.version }}
                   <span
-                    v-if="needsUpdate(agent.version)"
+                    v-if="needsUpdate(agent)"
                     class="upgrade-dot"
                   ></span>
                 </Tag>
@@ -998,7 +1005,7 @@ function usageColor(percent: number): string {
               <Button
                 v-if="
                   !agent.isShared &&
-                  needsUpdate(agent.version) &&
+                  needsUpdate(agent) &&
                   (agent.status === 1 || agent.status === 2)
                 "
                 size="small"

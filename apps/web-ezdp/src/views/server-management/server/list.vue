@@ -437,6 +437,9 @@ const handleCreateServer = async () => {
     const savedName = createFormData.value.name;
     closeCreateModal();
 
+    if (sysConfig?.agentDownloadBase) {
+      agentDownloadBase.value = sysConfig.agentDownloadBase;
+    }
     const rawAddr = sysConfig?.serverAgentAddr || '';
     const cleanAddr = rawAddr.replace(/^https?:\/\//i, '');
     tokenResultData.value = {
@@ -507,14 +510,17 @@ const createRules: Record<string, Rule[]> = {
   ],
 };
 
+const agentDownloadBase = ref('');
+
 // 一行安装命令
 const oneLineInstallCmd = computed(() => {
+  if (!agentDownloadBase.value) return '';
   const addr =
     tokenResultData.value.serverAgentAddr || 'your-ezdp-server.com:82';
   const token = tokenResultData.value.token || '<TOKEN>';
   const name = tokenResultData.value.serverName || 'my-server';
   const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
-  return `(set -e; script=$(mktemp); trap 'rm -f "$script"' EXIT; curl -fsSL --retry 2 https://oss.geekz.cn:81/devops/ezdp/agent/serverAgent/install.sh -o "$script"; env EZDP_SERVER=${quote(addr)} EZDP_TOKEN=${quote(token)} EZDP_NAME=${quote(name)} bash "$script" install)`;
+  return `(set -e; script=$(mktemp); trap 'rm -f "$script"' EXIT; curl -fsSL --retry 2 ${quote(`${agentDownloadBase.value}/serverAgent/install.sh`)} -o "$script"; env EZDP_SERVER=${quote(addr)} EZDP_TOKEN=${quote(token)} EZDP_NAME=${quote(name)} bash "$script" install)`;
 });
 
 const [Grid, gridApi] = useVbenVxeGrid({
@@ -659,8 +665,11 @@ const latestAgentVersion = ref('');
 
 const fetchLatestAgentVersion = async () => {
   try {
+    const config = await SystemConfig.getConfig();
+    if (!config.agentDownloadBase) return;
+    agentDownloadBase.value = config.agentDownloadBase;
     const res = await fetch(
-      `https://oss.geekz.cn:81/devops/ezdp/agent/serverAgent/version.json?_t=${Date.now()}`,
+      `${agentDownloadBase.value}/serverAgent/version.json?_t=${Date.now()}`,
     );
     const data = await res.json();
     latestAgentVersion.value = data.version || '';
@@ -669,8 +678,10 @@ const fetchLatestAgentVersion = async () => {
   }
 };
 
-const needsUpdate = (version: string) =>
-  compareVersions(version, latestAgentVersion.value) < 0;
+const needsUpdate = (server: ServerManagementApi.Server) =>
+  server.os === 'linux' &&
+  server.arch === 'amd64' &&
+  compareVersions(server.version, latestAgentVersion.value) < 0;
 
 const { upgrade, upgradingServers } = useAgentUpgrades((servers) => {
   serverList.value = servers;
@@ -942,7 +953,7 @@ const openStats = (row: any) => {
                 :title="
                   upgradingServers.has(server.serverId)
                     ? $t('serverManagement.server.upgrading')
-                    : needsUpdate(server.version)
+                    : needsUpdate(server)
                       ? server.status === 'online'
                         ? $t(
                             'serverManagement.server.agentUpdateClickToUpgrade',
@@ -957,17 +968,17 @@ const openStats = (row: any) => {
                 <div
                   class="agent-version-tag shrink-0"
                   :class="{
-                    'agent-version-tag--outdated': needsUpdate(server.version),
+                    'agent-version-tag--outdated': needsUpdate(server),
                     'agent-version-tag--upgrading': upgradingServers.has(
                       server.serverId,
                     ),
                     'agent-version-tag--clickable':
-                      needsUpdate(server.version) &&
+                      needsUpdate(server) &&
                       server.status === 'online' &&
                       !upgradingServers.has(server.serverId),
                   }"
                   @click.stop="
-                    needsUpdate(server.version) &&
+                    needsUpdate(server) &&
                     server.status === 'online' &&
                     !upgradingServers.has(server.serverId) &&
                     handleUpgradeAgent(server)
@@ -983,7 +994,7 @@ const openStats = (row: any) => {
                   }}</span>
                   <span
                     v-if="
-                      needsUpdate(server.version) &&
+                      needsUpdate(server) &&
                       !upgradingServers.has(server.serverId)
                     "
                     class="agent-version-tag__dot"
@@ -1435,7 +1446,7 @@ const openStats = (row: any) => {
         </div>
 
         <!-- 一行安装命令 -->
-        <div>
+        <div v-if="oneLineInstallCmd">
           <div class="mb-2 text-sm font-medium">
             {{ $t('serverManagement.server.oneLineInstall') }}
           </div>
