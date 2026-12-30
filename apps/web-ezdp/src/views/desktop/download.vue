@@ -9,9 +9,7 @@ import {
   ArrowLeft,
   Cpu,
   Gauge,
-  GitBranch,
   Network,
-  Workflow,
 } from 'lucide-vue-next';
 
 import { SystemConfig } from '#/api/system/config';
@@ -31,6 +29,33 @@ interface DesktopReleaseManifest {
 }
 
 const router = useRouter();
+const showcaseScreens = [
+  {
+    id: 'release',
+    label: '版本发布',
+    title: '版本管理与发布',
+    description: '查看构建版本并执行增量或全量发布。',
+    image: '/desktop-showcase/release.jpg',
+  },
+  {
+    id: 'logs',
+    label: '实时日志',
+    title: '实时构建日志',
+    description: '聚合任务输出，快速定位构建状态。',
+    image: '/desktop-showcase/logs.jpg',
+  },
+  {
+    id: 'build',
+    label: '项目构建',
+    title: '项目构建工作台',
+    description: '集中执行构建预检、单项目构建与全量构建。',
+    image: '/desktop-showcase/build.jpg',
+  },
+] as const;
+const activeScreenId = ref<(typeof showcaseScreens)[number]['id']>('release');
+const activeScreen = computed(
+  () => showcaseScreens.find(({ id }) => id === activeScreenId.value)!,
+);
 const config = ref<SystemConfig.ConfigData>();
 const release = ref<DesktopReleaseManifest>();
 const loading = ref(true);
@@ -163,56 +188,32 @@ onMounted(async () => {
 
       <div
         class="desktop-download-page__showcase"
-        aria-label="EZDP 桌面端界面示意"
+        aria-label="EZDP 桌面端界面截图"
       >
-        <div class="desktop-download-page__window">
-          <div class="desktop-download-page__window-bar">
-            <span class="desktop-download-page__traffic">
-              <i></i><i></i><i></i>
-            </span>
-            <span>EZDP · 构建工作台</span>
-            <span class="desktop-download-page__window-state">READY</span>
+        <div class="desktop-download-page__showcase-bar">
+          <div class="desktop-download-page__traffic">
+            <i></i><i></i><i></i>
           </div>
-          <div class="desktop-download-page__window-body">
-            <aside class="desktop-download-page__rail">
-              <div class="desktop-download-page__rail-mark">E</div>
-              <Workflow /><GitBranch /><Network />
-            </aside>
-            <div class="desktop-download-page__workspace">
-              <div class="desktop-download-page__workspace-head">
-                <div>
-                  <small>BUILD / RELEASE</small><strong>交付工作台</strong>
-                </div>
-                <span>发布流水线 · ⌘ ↵</span>
-              </div>
-              <div class="desktop-download-page__pipeline">
-                <div class="desktop-download-page__pipeline-title">
-                  <span>版本构建</span><small>v1.0.148 · production</small>
-                </div>
-                <div class="desktop-download-page__pipeline-track">
-                  <span></span><span></span><span></span><span></span>
-                </div>
-                <div class="desktop-download-page__pipeline-steps">
-                  <span>源代码</span>
-                  <span>依赖检查</span>
-                  <span>构建产物</span>
-                  <span>发布环境</span>
-                </div>
-              </div>
-              <div class="desktop-download-page__terminal">
-                <div><i></i><i></i><i></i><small>BUILD OUTPUT</small></div>
-                <code><b>✓</b> dependencies resolved <time>0.42s</time></code>
-                <code>
-                  <b>✓</b> production bundle generated <time>2.18s</time>
-                </code>
-                <code><b>✓</b> release package ready <time>100%</time></code>
-              </div>
-            </div>
+          <div class="desktop-download-page__showcase-tabs">
+            <button
+              v-for="screen in showcaseScreens"
+              :key="screen.id"
+              type="button"
+              :class="{ 'is-active': activeScreenId === screen.id }"
+              @click="activeScreenId = screen.id"
+            >
+              {{ screen.label }}
+            </button>
           </div>
+          <span class="desktop-download-page__window-state">EZDP DESKTOP</span>
         </div>
-        <div class="desktop-download-page__showcase-label">
-          <span>EZDP WORKSPACE</span><span>BUILD WITH FOCUS</span>
-        </div>
+        <figure class="desktop-download-page__screenshot">
+          <img :src="activeScreen.image" :alt="activeScreen.title" />
+          <figcaption class="desktop-download-page__showcase-label">
+            <strong>{{ activeScreen.title }}</strong>
+            <span>{{ activeScreen.description }}</span>
+          </figcaption>
+        </figure>
       </div>
     </section>
 
@@ -504,50 +505,64 @@ onMounted(async () => {
 .desktop-download-page__showcase {
   width: min(100%, 850px);
   margin: 3.5rem auto 0;
-  padding: 12px;
-  border: 1px solid rgb(180 202 236 / 12%);
+  overflow: hidden;
+  border: 1px solid rgb(180 202 236 / 14%);
   border-radius: 1.1rem;
-  background: linear-gradient(145deg, rgb(30 43 62 / 85%), rgb(14 20 29 / 95%));
+  background: #111925;
   box-shadow:
     0 30px 100px rgb(0 0 0 / 35%),
     0 0 90px rgb(53 100 168 / 9%);
   text-align: left;
 }
-.desktop-download-page__window {
-  overflow: hidden;
-  border: 1px solid rgb(211 222 241 / 12%);
-  border-radius: 0.65rem;
-  background: #101722;
-}
-.desktop-download-page__window-bar {
+.desktop-download-page__showcase-bar {
   display: flex;
+  min-height: 48px;
   align-items: center;
-  justify-content: space-between;
-  height: 38px;
-  padding: 0 0.8rem;
+  gap: 1.1rem;
+  padding: 0.45rem 0.85rem;
   border-bottom: 1px solid rgb(211 222 241 / 9%);
-  color: #8d99aa;
-  font-size: 0.66rem;
 }
 .desktop-download-page__traffic {
   display: flex;
+  flex: 0 0 auto;
   gap: 5px;
-  width: 85px;
 }
-.desktop-download-page__traffic i,
-.desktop-download-page__terminal > div i {
+.desktop-download-page__traffic i {
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: #ee6a65;
 }
-.desktop-download-page__traffic i:nth-child(2),
-.desktop-download-page__terminal > div i:nth-child(2) {
+.desktop-download-page__traffic i:nth-child(2) {
   background: #e4b44f;
 }
-.desktop-download-page__traffic i:nth-child(3),
-.desktop-download-page__terminal > div i:nth-child(3) {
+.desktop-download-page__traffic i:nth-child(3) {
   background: #64bb81;
+}
+.desktop-download-page__showcase-tabs {
+  display: flex;
+  flex: 1;
+  gap: 0.3rem;
+}
+.desktop-download-page__showcase-tabs button {
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
+  padding: 0.45rem 0.65rem;
+  color: #8996a8;
+  font-size: 0.68rem;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+.desktop-download-page__showcase-tabs button:hover,
+.desktop-download-page__showcase-tabs button.is-active {
+  background: rgb(127 154 197 / 14%);
+  color: #e2e9f4;
+}
+.desktop-download-page__showcase-tabs button:focus-visible {
+  outline: 2px solid #9ac0ff;
+  outline-offset: 2px;
 }
 .desktop-download-page__window-state {
   color: #83d0a1;
@@ -556,167 +571,32 @@ onMounted(async () => {
     monospace;
   letter-spacing: 0.1em;
 }
-.desktop-download-page__window-body {
-  display: flex;
-  min-height: 296px;
+.desktop-download-page__screenshot {
+  margin: 0;
+  padding: 0.75rem;
 }
-.desktop-download-page__rail {
-  display: flex;
-  width: 58px;
-  flex: 0 0 auto;
-  flex-direction: column;
-  align-items: center;
-  gap: 1.2rem;
-  padding: 1rem 0;
-  border-right: 1px solid rgb(211 222 241 / 8%);
-  color: #768397;
-}
-.desktop-download-page__rail svg {
-  width: 15px;
-  height: 15px;
-}
-.desktop-download-page__rail-mark {
-  display: grid;
-  width: 25px;
-  height: 25px;
-  margin-bottom: 0.4rem;
-  place-items: center;
-  border: 1px solid rgb(123 169 241 / 35%);
-  border-radius: 7px;
-  color: #a8c7fb;
-  font-size: 0.7rem;
-  font-weight: 700;
-}
-.desktop-download-page__workspace {
-  flex: 1;
-  padding: 1.25rem 1.4rem 1.35rem;
-}
-.desktop-download-page__workspace-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.desktop-download-page__workspace-head div {
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-}
-.desktop-download-page__workspace-head small,
-.desktop-download-page__workspace-head > span {
-  color: #748298;
-  font:
-    0.58rem ui-monospace,
-    monospace;
-  letter-spacing: 0.11em;
-}
-.desktop-download-page__workspace-head strong {
-  color: #e2e8f2;
-  font-size: 1rem;
-  font-weight: 600;
-}
-.desktop-download-page__workspace-head > span {
-  letter-spacing: 0;
-}
-.desktop-download-page__pipeline {
-  margin-top: 1rem;
-  padding: 0.9rem 1rem;
-  border: 1px solid rgb(199 216 242 / 10%);
-  border-radius: 0.6rem;
-  background: rgb(22 31 44 / 80%);
-}
-.desktop-download-page__pipeline-title {
-  display: flex;
-  justify-content: space-between;
-  color: #d9e2f0;
-  font-size: 0.72rem;
-}
-.desktop-download-page__pipeline-title small {
-  color: #8491a3;
-  font:
-    0.59rem ui-monospace,
-    monospace;
-}
-.desktop-download-page__pipeline-track {
-  display: flex;
-  gap: 5px;
-  margin-top: 0.85rem;
-}
-.desktop-download-page__pipeline-track span {
-  position: relative;
-  height: 3px;
-  flex: 1;
-  overflow: hidden;
-  border-radius: 3px;
-  background: #293748;
-}
-.desktop-download-page__pipeline-track span::after {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, #6999e8, #9bc2ff);
-  content: '';
-}
-.desktop-download-page__pipeline-steps {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 0.45rem;
-  color: #8490a2;
-  font-size: 0.57rem;
-}
-.desktop-download-page__terminal {
-  display: flex;
-  flex-direction: column;
-  gap: 0.68rem;
-  margin-top: 0.75rem;
-  padding: 0.8rem 0.9rem;
-  border: 1px solid rgb(199 216 242 / 9%);
-  border-radius: 0.6rem;
-  background: #0c121b;
-}
-.desktop-download-page__terminal > div {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-bottom: 0.15rem;
-}
-.desktop-download-page__terminal > div i {
-  width: 5px;
-  height: 5px;
-}
-.desktop-download-page__terminal > div small {
-  margin-left: 0.4rem;
-  color: #778499;
-  font:
-    0.55rem ui-monospace,
-    monospace;
-  letter-spacing: 0.1em;
-}
-.desktop-download-page__terminal code {
-  display: flex;
-  gap: 0.5rem;
-  color: #aab6c7;
-  font:
-    0.61rem ui-monospace,
-    SFMono-Regular,
-    Menlo,
-    monospace;
-}
-.desktop-download-page__terminal code b {
-  color: #82cea1;
-  font-weight: 500;
-}
-.desktop-download-page__terminal time {
-  margin-left: auto;
-  color: #78869a;
+.desktop-download-page__screenshot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid rgb(211 222 241 / 12%);
+  border-radius: 0.55rem;
 }
 .desktop-download-page__showcase-label {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
-  padding: 0.65rem 0.2rem 0.05rem;
-  color: #718096;
-  font:
-    0.55rem ui-monospace,
-    monospace;
-  letter-spacing: 0.12em;
+  gap: 1rem;
+  padding: 0.7rem 0.15rem 0.1rem;
+}
+.desktop-download-page__showcase-label strong {
+  color: #dfe7f2;
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+.desktop-download-page__showcase-label span {
+  color: #8592a5;
+  font-size: 0.65rem;
 }
 
 .desktop-download-page__features {
@@ -842,29 +722,23 @@ onMounted(async () => {
     margin-top: 2.5rem;
     padding: 7px;
   }
-  .desktop-download-page__window-body {
-    min-height: 250px;
+  .desktop-download-page__showcase-bar {
+    gap: 0.55rem;
+    padding-inline: 0.6rem;
   }
-  .desktop-download-page__rail {
-    width: 42px;
+  .desktop-download-page__showcase-tabs button {
+    padding-inline: 0.45rem;
+    font-size: 0.62rem;
   }
-  .desktop-download-page__workspace {
-    padding: 0.9rem 0.7rem;
-  }
-  .desktop-download-page__workspace-head > span {
+  .desktop-download-page__window-state {
     display: none;
   }
-  .desktop-download-page__pipeline {
-    padding: 0.7rem;
+  .desktop-download-page__screenshot {
+    padding: 0.4rem;
   }
-  .desktop-download-page__pipeline-steps {
-    font-size: 0.48rem;
-  }
-  .desktop-download-page__terminal {
-    padding: 0.7rem;
-  }
-  .desktop-download-page__terminal code {
-    font-size: 0.51rem;
+  .desktop-download-page__showcase-label {
+    flex-direction: column;
+    gap: 0.2rem;
   }
   .desktop-download-page__footer {
     gap: 0.7rem;

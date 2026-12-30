@@ -24,7 +24,12 @@ const logoDark = computed(() => preferences.logo.sourceDark);
     <!-- 自定义工具栏 -->
     <!-- <template #toolbar></template> -->
     <template #panel-extra>
-      <RouterLink class="desktop-login-entry" to="/desktop/download">
+      <RouterLink
+        class="desktop-login-entry"
+        to="/desktop/download"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
         <span class="desktop-login-entry__icon"><ArrowDownToLine /></span>
         <span class="desktop-login-entry__copy">
           <b>下载 EZDP 桌面客户端</b>

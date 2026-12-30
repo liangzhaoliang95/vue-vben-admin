@@ -157,6 +157,11 @@ async function openLogViewer() {
   }
 }
 
+function openDesktopDownload() {
+  const target = router.resolve('/desktop/download');
+  window.open(target.href, '_blank', 'noopener,noreferrer');
+}
+
 // 关闭实时日志
 function closeLogViewer() {
   wsStore.closeGlobalLogViewer();
@@ -232,11 +237,7 @@ watch(
     <!-- 桌面客户端下载入口和实时日志按钮放在搜索框左边 -->
     <template #header-right-45>
       <div class="header-actions">
-        <Button
-          class="desktop-download-btn"
-          type="primary"
-          @click="router.push('/desktop/download')"
-        >
+        <Button class="desktop-download-btn" @click="openDesktopDownload">
           <ArrowDownToLine class="mr-1 size-4" />
           客户端下载
         </Button>
@@ -340,9 +341,9 @@ watch(
 
 .desktop-download-btn {
   font-weight: 500;
-  border-color: #2563eb;
-  background: linear-gradient(135deg, #3b82f6, #1d4ed8);
-  box-shadow: 0 3px 10px rgb(37 99 235 / 26%);
+  border-color: #059669;
+  background: linear-gradient(135deg, #10b981, #047857);
+  box-shadow: 0 3px 10px rgb(5 150 105 / 28%);
   color: white;
   transition:
     box-shadow 160ms ease,
@@ -351,16 +352,16 @@ watch(
 }
 
 .desktop-download-btn:hover {
-  border-color: #60a5fa;
-  background: linear-gradient(135deg, #60a5fa, #2563eb);
-  box-shadow: 0 5px 16px rgb(37 99 235 / 36%);
+  border-color: #6ee7b7;
+  background: linear-gradient(135deg, #34d399, #059669);
+  box-shadow: 0 5px 16px rgb(5 150 105 / 38%);
   color: white;
   filter: brightness(1.04);
   transform: translateY(-1px);
 }
 
 .desktop-download-btn:focus-visible {
-  outline: 2px solid #93c5fd;
+  outline: 2px solid #a7f3d0;
   outline-offset: 2px;
 }
 
