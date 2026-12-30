@@ -131,6 +131,7 @@ const logoSrc = computed(() => {
           <div class="dark:text-muted-foreground mt-2">
             {{ pageDescription }}
           </div>
+          <slot name="panel-extra"></slot>
         </div>
       </div>
     </div>

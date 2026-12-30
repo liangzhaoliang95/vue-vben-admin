@@ -193,8 +193,20 @@ function formatDuration(ms: number) {
     >
       <CollapsePanel v-for="version in sortedVersionList" :key="version.id">
         <template #header>
-          <div class="flex w-full items-center justify-between pr-4">
-            <div class="flex items-center gap-4">
+          <div class="version-header-content">
+            <div class="version-header-main">
+              <Tag
+                v-if="currentVersionId && version.id === currentVersionId"
+                color="green"
+                class="current-version-tag"
+              >
+                ✓
+                {{
+                  $t(
+                    'deploy.packageDeployManagement.projectDeploy.currentVersion',
+                  )
+                }}
+              </Tag>
               <Badge
                 :count="version.children?.length || 0"
                 :overflow-count="99"
@@ -219,21 +231,9 @@ function formatDuration(ms: number) {
               <span class="version-time">{{
                 formatTime(version.buildTime)
               }}</span>
-              <Tag
-                v-if="currentVersionId && version.id === currentVersionId"
-                color="green"
-                class="current-version-tag"
-              >
-                ✓
-                {{
-                  $t(
-                    'deploy.packageDeployManagement.projectDeploy.currentVersion',
-                  )
-                }}
-              </Tag>
             </div>
 
-            <div class="flex items-center gap-2">
+            <div class="version-header-actions">
               <div class="flex items-center gap-1">
                 <Tooltip
                   :title="
@@ -630,6 +630,31 @@ function formatDuration(ms: number) {
   font-size: 14px;
   font-weight: 600;
   animation: pulse 2s ease-in-out infinite;
+}
+
+.version-header-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-width: 0;
+  padding-right: 16px;
+  gap: 16px;
+}
+
+.version-header-main {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+  gap: 16px;
+}
+
+.version-header-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
 }
 
 .version-tag--copyable {

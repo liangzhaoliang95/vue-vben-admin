@@ -8,6 +8,7 @@ export namespace SystemConfig {
 	 * 系统配置数据
 	 */
 	export interface ConfigData {
+		webEndpoint?: string; // Web 部署入口
 		agentDownloadBase?: string; // Agent 下载根地址
 		desktopDownloadBase?: string; // 桌面端下载根地址
 		platformDomain: string; // 平台域名，如 https://simple.plaso.cn

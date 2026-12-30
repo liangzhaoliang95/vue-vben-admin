@@ -161,6 +161,11 @@
   position: relative;
   display: grid;
   align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto minmax(110px, auto) minmax(
+      90px,
+      auto
+    ) auto auto;
+  column-gap: 10px;
   min-height: 52px;
   padding: 3px 16px;
   cursor: default;

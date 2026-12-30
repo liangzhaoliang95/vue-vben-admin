@@ -22,6 +22,28 @@ const fallbackNotFoundRoute: RouteRecordRaw = {
 
 /** 基本路由，这些路由是必须存在的 */
 const coreRoutes: RouteRecordRaw[] = [
+  {
+    name: 'DesktopDownload',
+    path: '/desktop/download',
+    component: () => import('#/views/desktop/download.vue'),
+    meta: {
+      title: 'EZDP 桌面客户端下载',
+      hideInMenu: true,
+      hideInTab: true,
+      ignoreAccess: true,
+    },
+  },
+  {
+    name: 'DesktopAuthorize',
+    path: '/desktop/authorize',
+    component: () => import('#/views/desktop/authorize.vue'),
+    meta: {
+      title: 'EZDP 客户端授权',
+      hideInMenu: true,
+      hideInTab: true,
+      ignoreAccess: true,
+    },
+  },
   // 文档中心页面 - 公共页面，无需登录即可访问
   {
     name: 'Docs',
@@ -67,8 +89,7 @@ const coreRoutes: RouteRecordRaw[] = [
       {
         name: 'Workspace',
         path: '/workspace',
-        component: () =>
-          import('#/views/dashboard/workspace/index.vue'),
+        component: () => import('#/views/dashboard/workspace/index.vue'),
         meta: {
           affixTab: true,
           icon: 'carbon:workspace',

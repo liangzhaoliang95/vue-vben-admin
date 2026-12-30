@@ -8,7 +8,7 @@ import { preferences } from '@vben/preferences';
 import { updatePreferences } from '@vben/preferences';
 import { useAccessStore, useBusinessStore, useUserStore } from '@vben/stores';
 
-import { BarChart2 } from 'lucide-vue-next';
+import { ArrowDownToLine, BarChart2 } from 'lucide-vue-next';
 import { Button, Form, Input, message, Modal } from 'ant-design-vue';
 import { useRouter } from 'vue-router';
 
@@ -229,16 +229,22 @@ watch(
         </Page>
       </div>
     </template>
-    <!-- 实时日志按钮 - 放在搜索框左边 (index=45 < REFERENCE_VALUE=50) -->
+    <!-- 桌面客户端下载入口和实时日志按钮放在搜索框左边 -->
     <template #header-right-45>
-      <Button
-        type="primary"
-        class="realtime-log-btn mr-6"
-        @click="openLogViewer"
-      >
-        <BarChart2 class="mr-1 size-4" />
-        {{ $t('deploy.packageDeployManagement.projectPackage.realtimeLog') }}
-      </Button>
+      <div class="header-actions">
+        <Button
+          class="desktop-download-btn"
+          type="primary"
+          @click="router.push('/desktop/download')"
+        >
+          <ArrowDownToLine class="mr-1 size-4" />
+          客户端下载
+        </Button>
+        <Button type="primary" class="realtime-log-btn" @click="openLogViewer">
+          <BarChart2 class="mr-1 size-4" />
+          {{ $t('deploy.packageDeployManagement.projectPackage.realtimeLog') }}
+        </Button>
+      </div>
     </template>
 
     <template #user-dropdown>
@@ -323,6 +329,58 @@ watch(
 /* 实时日志按钮 - 简洁样式 */
 .realtime-log-btn {
   font-weight: 500;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-right: 1.5rem;
+}
+
+.desktop-download-btn {
+  font-weight: 500;
+  border-color: #2563eb;
+  background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+  box-shadow: 0 3px 10px rgb(37 99 235 / 26%);
+  color: white;
+  transition:
+    box-shadow 160ms ease,
+    filter 160ms ease,
+    transform 160ms ease;
+}
+
+.desktop-download-btn:hover {
+  border-color: #60a5fa;
+  background: linear-gradient(135deg, #60a5fa, #2563eb);
+  box-shadow: 0 5px 16px rgb(37 99 235 / 36%);
+  color: white;
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+}
+
+.desktop-download-btn:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .header-actions {
+    gap: 0.25rem;
+    margin-right: 0.35rem;
+  }
+
+  .desktop-download-btn,
+  .realtime-log-btn {
+    padding-inline: 0.45rem;
+    font-size: 0.72rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desktop-download-btn {
+    transition: none;
+  }
 }
 
 .log-viewer-overlay {

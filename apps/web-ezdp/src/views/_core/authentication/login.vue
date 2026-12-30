@@ -21,12 +21,12 @@ function isIntranetAccess(): boolean {
   const hostname = window.location.hostname;
   if (hostname === 'localhost' || hostname === '127.0.0.1') return true;
   // 匹配私有 IP 段：10.x.x.x / 172.16-31.x.x / 192.168.x.x
-  return /^(10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|192\.168\.\d+\.\d+|\d+\.\d+\.\d+\.\d+)$/.test(hostname);
+  return /^(10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|192\.168\.\d+\.\d+|\d+\.\d+\.\d+\.\d+)$/.test(
+    hostname,
+  );
 }
 
-const forceShowPasswordLogin = ref(
-  sessionStorage.getItem(SESSION_KEY) === '1',
-);
+const forceShowPasswordLogin = ref(sessionStorage.getItem(SESSION_KEY) === '1');
 
 // 挂载到 window，供控制台调用：ezdp.enableLogin()
 function mountConsoleHelper() {
