@@ -29,27 +29,29 @@ interface DesktopReleaseManifest {
 }
 
 const router = useRouter();
+const showcaseImage = (name: string) =>
+  `${import.meta.env.BASE_URL}desktop-showcase/${name}`;
 const showcaseScreens = [
   {
     id: 'release',
     label: '版本发布',
     title: '版本管理与发布',
     description: '查看构建版本并执行增量或全量发布。',
-    image: '/desktop-showcase/release.jpg',
+    image: showcaseImage('release.jpg'),
   },
   {
     id: 'logs',
     label: '实时日志',
     title: '实时构建日志',
     description: '聚合任务输出，快速定位构建状态。',
-    image: '/desktop-showcase/logs.jpg',
+    image: showcaseImage('logs.jpg'),
   },
   {
     id: 'build',
     label: '项目构建',
     title: '项目构建工作台',
     description: '集中执行构建预检、单项目构建与全量构建。',
-    image: '/desktop-showcase/build.jpg',
+    image: showcaseImage('build.jpg'),
   },
 ] as const;
 const activeScreenId = ref<(typeof showcaseScreens)[number]['id']>('release');
